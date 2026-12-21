@@ -1,0 +1,20 @@
+# Simulation output: large. It's kept and backed up outside git and never deleted
+runs/
+# Private material never goes in this repo
+records/
+*.pdf
+*.zip
+# LaTeX build files
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+# Editor and OS clutter
+.ipynb_checkpoints/
+.vscode/
+Thumbs.db
+desktop.ini
