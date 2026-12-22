@@ -39,3 +39,7 @@ If either value is changed by more than 1% i will run D = 64 and compare that to
 32	0.17184	1.3638
 
 They ended up staying relatively the same both changing within 1%
+
+12/22/26 --------------------
+Committed and pushed the repo.
+Now that Waterlily does all of the physics work for us, the equations that govern everything in realtion to the phsycis to power output must be selected from song et al's paper.
