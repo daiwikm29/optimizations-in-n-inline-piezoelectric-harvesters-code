@@ -5,3 +5,6 @@ Although this project is started quite late, much lit reviews have been done and
 Decided to create this project with the goal of using waterlily to run my many optimization and physics simulation.
 Setting up repo with its basic files.
 Also transferred all of the waterlily files for how the packages behave and reciepts for all of the packages installed.
+
+Trying to learn how to use julia by making a simple example of water flow rushing past a fixed circle.
+
