@@ -43,3 +43,12 @@ They ended up staying relatively the same both changing within 1%
 12/22/26 --------------------
 Committed and pushed the repo.
 Now that Waterlily does all of the physics work for us, the equations that govern everything in realtion to the phsycis to power output must be selected from song et al's paper.
+
+Read the paper by Song et Al called Modeling, Validation, and Performance of Two Tandem
+Cylinder Piezoelectric Energy Harvesters in Water Flow and selected equations that need to be included for our harvesters.
+
+I am testing whether my new moving-body code gives the right answer when the circle stays still, with its position and velocity left at 0. I already know the answer for a still circle, so if this run doesn't match my circle example, the problem is in the new code and not the harvester, which isn't connected yet. A match would show that the new code hasn't changed the flow, but not that the motion is right, because nothing moves here.
+
+I will use D = 16, n = 384, m = 256, the circle at (128, 128) and Re = 100, running to t = 300 and averaging from 230. The numbers to match are St = 0.171 and a mean drag of 1.375, from my earlier run with the same tank. To pass, both must be within 0.5%, which means St between 0.1701 and 0.1719 and drag between 1.368 and 1.382. I chose 0.5% because the tank, grid and Re are the same, so the answers should be almost identical, with a little room for rounding and for saving the forces more often.
+
+If it fails, I will not connect the harvester or loosen the rule. I will check the settings, the starting position and velocity, the force's sign and scaling, and the averaging, then change one thing at a time and rerun.
