@@ -91,3 +91,11 @@ With the piezo on, the circle swung 0.494 diameters at a frequency of 0.1942, an
 I will run Run B again with half the step size. If the average power changes by less than 2%, my normal step size is small enough.
 
 I repeated Run B with half the step size. The average power changed from 0.0191 to 0.0192, a change of 0.7%, which is inside my 2% limit. The amplitude and frequency also changed by less than 1%, and the energy difference got about 5 times smaller. My normal step size is small enough, so I will use it for the next runs. I report the Run B power as about 0.019 (dimensionless).
+
+12/23/26------------
+
+Today I plan to start creating row.jl which will take in a list or an array of values that are the gaps between harvesters so for N amount of gaps passed in there are N+1 harvesters that must be simulated. And then the function will go through the process of calculating the total and final power output. 
+Some things to Calrify before I begind is that a Gap is measured center to center, the take will habe to grow to the necsaary size to hold each run, However only the length of the take shall change.
+As of t_end being 300, and whether or not that is enough we will track the change in the energy output and then when all harvesters have started reaching a steady energy output then we will recognize it as being long enough.
+A run is steady when, for every harvester, the average power in its last 4 windows of 5 swings stays within 2%. I start checking at 100 + 2 × the row length and stop at 600. Runs that reach 600 without settling are saved as "not steady".
+The smallest gap is going to be 2, previously it was 1 but after a concern brought up buy claude I realized it could still fail as a minimum so i raised it to two.
