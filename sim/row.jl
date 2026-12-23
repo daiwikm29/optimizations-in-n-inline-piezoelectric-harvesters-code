@@ -94,10 +94,10 @@ end
 const average_time = 100 #length of the stretch used for the final power
 
 # work done by the water on one harvester: force * distance moved, added over all steps
-energy_in(F, u) = sum(F[j] * (u[j+1] - u[j]) for j in 1:length(u)-1)
+energy_in(F, u) = sum(F[j+1] * (u[j+1] - u[j]) for j in 1:length(u)-1)
 
 # energy lost to the damper over the whole run
-energy_lost(h, t, udot) = sum(h.C * (udot[j] + udot[j+1])/2 * (t[j+1] - t[j]) for j in 1:length(t)-1)
+energy_lost(h, t, udot) = sum(h.C * (udot[j]^2 + udot[j+1]^2)/2 * (t[j+1] - t[j]) for j in 1:length(t)-1)
 
 # energy held in the motion, the spring and the piezo at one moment
 stored_energy(h, u, udot, V) = 0.5*h.M*udot^2 + 0.5*h.K*u^2 + 0.5*h.Cp*V^2
@@ -105,11 +105,11 @@ stored_energy(h, u, udot, V) = 0.5*h.M*udot^2 + 0.5*h.K*u^2 + 0.5*h.Cp*V^2
 # power for each harvester, the total, and an energy check for each
 function row_results(r, h)
     r.ts[end] > r.t_min || error("the run is too short to average")
-    t_start = min(r.t_min, r.ts[end] - average_time) #same stretch for every harvester
+    t_start = max(r.t_min, r.ts[end] - average_time) #same stretch for every harvester
     k = findall(r.ts .>= t_start) #rows inside that stretch
     n = length(r.us) #number of harvesters
 
-    powers = [average_power(h, r.ts[k], r.Vs[1][k]) for i in 1:n] #average power of each harvester
+    powers = [average_power(h, r.ts[k], r.Vs[i][k]) for i in 1:n]
     total = sum(powers)
 
     T = r.ts[end] - r.ts[1] #length of the whole run
@@ -118,8 +118,8 @@ function row_results(r, h)
         E_in = energy_in(r.Fs[i], r.us[i])
         E_resistor = average_power(h, r.ts, r.Vs[i]) * T
         E_damper = energy_lost(h, r.ts, r.udots[i])
-        E_stored = stored_energy(h, r.us[i][1], r.udots[i][1], r.Vs[i][1]) -
-                   stored_energy(h, r.us[i][end], r.udots[i][end], r.Vs[i][end]) #change in stored energy
+        E_stored = stored_energy(h, r.us[i][end], r.udots[i][end], r.Vs[i][end]) -
+                   stored_energy(h, r.us[i][1], r.udots[i][1], r.Vs[i][1])
         energy_error[i] = 100 * abs(E_in - (E_resistor + E_damper + E_stored)) / abs(E_in)
     end
 
