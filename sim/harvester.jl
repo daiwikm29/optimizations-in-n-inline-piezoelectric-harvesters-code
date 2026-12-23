@@ -61,3 +61,23 @@ function step_harvester(h, u, udot, V, F, dt)
     k4 = rates(s .+ dt .* k3)          # rates at the end, using k3 to get there
     return s .+ dt/6 .* (k1 .+ 2 .* k2 .+ 2 .* k3 .+ k4)  # weighted average of the rates * dt, added to s
 end
+
+#fucntions for results of coupling
+#half the distance from the lowest point to the highest point
+amplitude(u) = (maximum(u) - minimum(u))/2
+#swings per unit of time, from the first peak to the last peak
+function frequency(t, u)
+    peaks = [t[i] for i in 2:length(u)-1 if u[i-1] < u[i] >= u[i+1]]  # times of the high points
+    return (length(peaks) - 1)/(peaks[end] - peaks[1])                # swings / time they took
+end
+#work done by the water: force * distance moved, added over all steps
+energy_in(F, u) = sum(F[i+1]*(u[i+1] - u[i]) for i in 1:length(u)-1)
+#area under the curve / total time
+function time_average(t, x)
+    area = sum((x[i] + x[i+1])/2 * (t[i+1] - t[i]) for i in 1:length(t)-1)
+    return area / (t[end] - t[1])
+end
+#energy held in the motion, the spring and the piezo at one moment
+stored_energy(h, u, udot, V) = 0.5*h.M*udot^2 + 0.5*h.K*u^2 + 0.5*h.Cp*V^2
+#energy per unit of time lost to the damper
+damper_loss_rate(h, udot) = h.C*udot^2

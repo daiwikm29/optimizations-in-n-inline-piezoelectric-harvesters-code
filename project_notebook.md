@@ -52,3 +52,38 @@ I am testing whether my new moving-body code gives the right answer when the cir
 I will use D = 16, n = 384, m = 256, the circle at (128, 128) and Re = 100, running to t = 300 and averaging from 230. The numbers to match are St = 0.171 and a mean drag of 1.375, from my earlier run with the same tank. To pass, both must be within 0.5%, which means St between 0.1701 and 0.1719 and drag between 1.368 and 1.382. I chose 0.5% because the tank, grid and Re are the same, so the answers should be almost identical, with a little room for rounding and for saving the forces more often.
 
 If it fails, I will not connect the harvester or loosen the rule. I will check the settings, the starting position and velocity, the force's sign and scaling, and the averaging, then change one thing at a time and rerun.
+
+I chose three equations from Song et al the two equations in equation 1 of sont et al and equation 14. In order to make them work smoothly in the project many dimensionless units were used which requires scaling on all the different types of units. 
+
+After creating the script for the harvester many checks and tests were developed all of which isolated different parts to see if anything was failing, and all tests and checks were passed.
+
+
+However some limits to make note of is that a Re of 100 may not be realistic and the flow is 2d, plus passing the energy check which is a check on the energy aspects of the equations that build a harvester, doesnt prove if everything on the outside of the harvester that wold effect those parts is right.
+
+Now i am coupling the harvester so that it updates the water around it as well and in turn also updates the peizo element of the harvester. For this reason I have two Runs set up:
+
+I am comparing Run A with Shiels et al. (2001) at Re = 100, as cited in Yan & Franck (2026), Appendix B, Table 4, case 4 (page 22). Their mass is 5.0 and stiffness is 8.74, with no damping. They divide by ½ρ and my code divides by ρ, so I halved both to get M = 2.5 and K = 4.37. Their amplitude is 0.57 diameters and their frequency is 0.194. I will accept a frequency within 2% (0.190 to 0.198) and an amplitude within 10% (0.513 to 0.627). The limits aren't tighter because Shiels used a different simulation method, and my frequency shifts by about 1% when the grid, step size or tank height changes. 
+
+For energy, the difference between what the water puts in and what is used or stored must be less than 0.1% of the energy from the water. I will call the swings steady if the amplitude from t = 200 to 250 is within 1% of the amplitude from t = 250 to 300. If they aren't steady, I will run for 100 longer and start averaging 100 later. If the energy, frequency or amplitude fails, I will check my settings and code for mistakes. I will not change M or K to force a match, and I will report the result either way.
+
+Run B uses the same circle, mass, stiffness and water as Run A, but with the piezo on. Θ = 0.511 and R = 0.70 are calculated from Song et al. (2021), Table 1 and Equations 12 and 13. I kept their coupling ratio (0.0597) and their R·Cp·ω (0.852). I can't compare my power with theirs, because by my calculation they tested at Re of about 2,300 to 4,900 and mine is 100.
+
+I expect the circle to swing less than in Run A, because the piezo takes energy out of the motion. To pass, the amplitude must be lower than in Run A, and the energy difference must be less than 0.1% of the energy from the water. The average power must also be within 2% of the hand formula P = (Θ·ω·A)²·R / (2·(1 + (ω·R·Cp)²)), where A is my amplitude and ω = 2π × my frequency.
+
+I will call the swings steady if the amplitude from t = 200 to 250 is within 1% of the amplitude from t = 250 to 300. If they aren't, I will run for 100 longer and start averaging 100 later. If another check fails, I will look for mistakes in my settings and code. I will not change Θ or R to get a better answer, and I will report the result either way.       
+
+Results of Run A:
+Check	    result	    Target	Difference	Limit	Verdict
+Frequency	0.1938	    0.194	−0.1%	    2%	    Pass
+Amplitude	0.534	    0.57	−6.4%	    10%	    Pass
+Energy diff	5.0e-8	    0	    7.0e-6% 	0.1%	Pass
+
+With the piezo off, the circle swung 0.534 diameters at a frequency of 0.1938. The frequency is within 0.1% of Shiels et al. (2001), as cited in Yan & Franck (2026), and the amplitude is 6.4% lower. Both are inside my limits, and the energy balanced to far better than 0.1%. The amplitude gap is still unexplained
+
+Results of Run B:
+Check	    result	Compared	  Diff	 Limit	Verdict
+Amp	        0.494	Run A: 0.534  7.5%   lower	Pass
+Avg power	0.01910	Hand: 0.01918 −0.4%	  2%	Pass
+Energy diff	−2.9e-5	0	          0.0006% 0.1%	Pass
+
+With the piezo on, the circle swung 0.494 diameters at a frequency of 0.1942, and the average power was about 0.019 (dimensionless). The swing was 7.5% smaller than in Run A, as expected, because the piezo takes energy out of the motion. The power was within 0.4% of the hand formula, and the energy balanced to within 0.001%. About 90% of the energy from the water went to the resistor, and the rest was still stored at the end. This is a simulation at Re = 100 using ratios calculated from Song et al. (2021), so it is not a prediction of their measured power.
