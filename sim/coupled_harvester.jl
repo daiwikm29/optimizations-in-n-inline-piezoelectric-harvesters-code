@@ -2,7 +2,9 @@ using WaterLily, DelimitedFiles, Dates
 include("body.jl")
 include("harvester.jl")
 
+
 #settings for the run
+half_step = false # true = half-size time steps, false = normal
 run_name = "B" # A is no peizo while B is with it on
 t_end = 300 #when to stop
 t_avg = 230 #only average after this time
@@ -16,7 +18,7 @@ h = Harvester(
 )
 
 #making the folder
-folder = "runs/$(today())_rise_coupled_$(run_name)_M$(h.M)_K$(h.K)_theta$(h.Θ)_R$(h.R)"
+folder = "runs/$(today())_rise_coupled_$(run_name)_M$(h.M)_K$(h.K)_theta$(h.Θ)_R$(h.R)$(half_step ? "_halfdt" : "")"
 isdir(folder) && error("$folder already exists")
 mkpath(folder)
 
@@ -27,6 +29,13 @@ ts, Fs, us, udots, Vs, Ps = Float64[], Float64[], Float64[], Float64[], Float64[
 #the loop dun dun duhhhhh
 while sim_time(sim) < t_end
     global u, udot, V
+        # AI-written (Claude Code, 2026-12-23); reviewed by D.M. on YYYY-MM-DD
+    if half_step # WaterLily picks a new step every time, so halve it every time
+        c = sim.clock
+        sim.clock = WaterLily.Clock(c.t, c.it, c.Δt/2, c.Δt⁰)
+    end
+    # end AI-written
+    dt_grid = sim.clock.Δt # step 1: read the next step size  (you already have this line)
     dt_grid = sim.clock.Δt # step 1: read the next step size
     sim_step!(sim) # step 2: move the water and circle
     force = WaterLily.total_force(sim)  # step 3: read the force
@@ -46,7 +55,7 @@ end
 
 writedlm("$folder/results.csv", [["time" "force" "u" "udot" "V" "power"]; ts Fs us udots Vs Ps], ',')
 writedlm("$folder/settings.csv", ["Re" Re; "D_cells" D_cells; "n" n; "m" m; "M" h.M; "C" h.C; "K" h.K;
-                                  "theta" h.Θ; "Cp" h.Cp; "R" h.R; "t_end" t_end; "t_avg" t_avg], ',')
+                                  "theta" h.Θ; "Cp" h.Cp; "R" h.R; "t_end" t_end; "t_avg" t_avg; "half_step" half_step], ',')
 
                                   # AI-written (Claude Code, 2026-12-22); reviewed by D.M. on YYYY-MM-DD
 # Glue only: picks the rows, calls D.M.'s functions, prints and saves the answers.

@@ -87,3 +87,7 @@ Avg power	0.01910	Hand: 0.01918 −0.4%	  2%	Pass
 Energy diff	−2.9e-5	0	          0.0006% 0.1%	Pass
 
 With the piezo on, the circle swung 0.494 diameters at a frequency of 0.1942, and the average power was about 0.019 (dimensionless). The swing was 7.5% smaller than in Run A, as expected, because the piezo takes energy out of the motion. The power was within 0.4% of the hand formula, and the energy balanced to within 0.001%. About 90% of the energy from the water went to the resistor, and the rest was still stored at the end. This is a simulation at Re = 100 using ratios calculated from Song et al. (2021), so it is not a prediction of their measured power.
+
+I will run Run B again with half the step size. If the average power changes by less than 2%, my normal step size is small enough.
+
+I repeated Run B with half the step size. The average power changed from 0.0191 to 0.0192, a change of 0.7%, which is inside my 2% limit. The amplitude and frequency also changed by less than 1%, and the energy difference got about 5 times smaller. My normal step size is small enough, so I will use it for the next runs. I report the Run B power as about 0.019 (dimensionless).
