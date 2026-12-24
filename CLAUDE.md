@@ -36,7 +36,8 @@ Daiwik learn and check his own work. You don't do the research or the writing.
 - Start a simulation whose output he might report. Daiwik starts every reported run.
 - Interpret results, pick a winner, or set acceptance thresholds. He writes his
   criteria before he sees any outcomes.
-- Edit README.md or project_notebook.md. Those are his words only.
+- Edit README.md or project_notebook.md. The notebook is his words only. He wrote the README, and it was
+  edited and polished with Claude on 2026-12-23, as it says at the bottom.
 - Open, copy from or write to `../rise-v3`, `../records`, or the Dec 18-20 Codex/Claude
   WaterLily diagnostics. No code, data or numbers come into this repo from them.
 - Delete files, rewrite git history, force-push, push without being asked, or bulk-clean.
