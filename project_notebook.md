@@ -99,3 +99,7 @@ Some things to Calrify before I begind is that a Gap is measured center to cente
 As of t_end being 300, and whether or not that is enough we will track the change in the energy output and then when all harvesters have started reaching a steady energy output then we will recognize it as being long enough.
 A run is steady when, for every harvester, the average power in its last 4 windows of 5 swings stays within 2%. I start checking at 100 + 2 × the row length and stop at 600. Runs that reach 600 without settling are saved as "not steady".
 The smallest gap is going to be 2, previously it was 1 but after a concern brought up buy claude I realized it could still fail as a minimum so i raised it to two.
+
+Now I am going to rest this function by only plugging in one harvester and seeing what happens and how it matches up to running one harvester on its own.
+For reference Windows start when the circle passes the middle going up. Final power is averaged over the last 100 time units. runing row should be wihtin 1% of Run B and energy must be within 0.1% of the run where average power givin over the last 100 time units.
+

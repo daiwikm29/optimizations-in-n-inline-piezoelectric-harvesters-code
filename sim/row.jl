@@ -130,3 +130,48 @@ function row_results(r, h)
     println("Total power = ", round(total, sigdigits=4))
     return (; powers, total, t_start, energy_error)
 end
+
+# AI-written (Claude Code, 2026-12-23); reviewed by D.M. on YYYY-MM-DD
+# Glue only: calls D.M.'s run_row and row_results, then saves everything in a new folder.
+# label is "rise" before the ISEF forms are signed and "isef" after
+function run_and_save(gaps, h; label="rise", t_max=t_max, runs_dir=joinpath(@__DIR__, "..", "runs"))
+    label in ("rise", "isef") || error("label must be \"rise\" or \"isef\"")
+    case = isempty(gaps) ? "single" : join(gaps, "-")
+    folder = joinpath(runs_dir, "$(today())_$(label)_row-$(case)_M$(h.M)_C$(h.C)_K$(h.K)_theta$(h.Θ)_R$(h.R)")
+    ispath(folder) && error("$folder already exists") # checked before the run, so no time is wasted
+
+    r = run_row(gaps, h; t_max=t_max)
+    n = length(r.xs)
+    mkpath(folder)
+
+    # one file per harvester, saved first so a later error can't lose the run
+    for i in 1:n
+        writedlm(joinpath(folder, "harvester_$i.csv"),
+                 [["time" "lift" "displacement" "velocity" "voltage" "power"];
+                  r.ts r.Fs[i] r.us[i] r.udots[i] r.Vs[i] r.Vs[i].^2 ./ h.R], ',')
+    end
+
+    steps = diff(r.ts) # the time step changes during a run, so save its range
+    writedlm(joinpath(folder, "settings.csv"),
+             ["gaps_asked" join(gaps, " "); "gaps_used" join(diff(r.xs) ./ D_cells, " "); "x_cells" join(r.xs, " ");
+              "Re" Re; "D_cells" D_cells; "n" r.tank_length; "m" tank_height;
+              "M" h.M; "C" h.C; "K" h.K; "theta" h.Θ; "Cp" h.Cp; "R" h.R;
+              "dt_mean" mean(steps); "dt_min" minimum(steps); "dt_max" maximum(steps);
+              "t_max" t_max; "t_min" r.t_min; "average_time" average_time; "check_every" check_every;
+              "window_swings" window_swings; "windows_needed" windows_needed; "steady_limit" steady_limit], ',')
+
+    q = row_results(r, h)
+    k = r.ts .>= q.t_start # same rows that row_results averaged
+    summary = Any["steady" r.steady; "average_from" q.t_start; "average_to" r.ts[end]; "total_power" q.total]
+    for i in 1:n
+        summary = [summary;
+                   "power_$i" q.powers[i];
+                   "amplitude_$i" amplitude(r.us[i][k]);
+                   "frequency_$i" frequency(r.ts[k], r.us[i][k]);
+                   "energy_error_percent_$i" q.energy_error[i]]
+    end
+    writedlm(joinpath(folder, "summary.csv"), summary, ',')
+    println("Saved in ", normpath(folder))
+    return (; folder, r, q)
+end
+# end AI-written

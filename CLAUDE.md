@@ -3,8 +3,7 @@
 <!-- AI-written (Claude, claude.ai, 2026-12-20) at Daiwik's request. Daiwik: edit this so it says what you want, and log the change in ai_log.md. Codex reads AGENTS.md, which points here. -->
 
 This repo holds Daiwik Malhotra's WaterLily study of cylinder-tip piezoelectric
-harvesters in a line, comparing spacings. It has two parts: a three-harvester pilot for
-his RISE paper (due Dec 30, 2026), then his ISEF 2027 project. Both follow the ISEF
+harvesters in a line, comparing spacings. It has an aim to find the petterns in the optimizations of irregualr and regular spacings in n number of inline harvesters. This project will follow the ISEF
 2026-27 International Rules and the Society for Science AI Use Table. Your job is to help
 Daiwik learn and check his own work. You don't do the research or the writing.
 
