@@ -56,8 +56,17 @@ function is_steady(powers)
 end
 
 # run a row of harvesters until every one makes steady power
-function run_row(gaps, h; t_max=t_max)
+function run_row(gaps, h; t_max=t_max,
+    # AI-written (Claude Code, 2026-12-23); reviewed by D.M. on YYYY-MM-DD
+    tank_height=tank_height, # TANK TEST: tank height in grid cells, normally 16D_cells
+    new_length=nothing,      # TANK TEST: tank length in grid cells, normally set by row_positions
+    # end AI-written
+)
     xs, tank_length = row_positions(gaps, D_cells)
+    # AI-written (Claude Code, 2026-12-23); reviewed by D.M. on YYYY-MM-DD
+    new_length === nothing || new_length >= tank_length || error("new_length must be at least $tank_length") # TANK TEST
+    new_length === nothing || (tank_length = new_length) # TANK TEST: the extra length goes behind the last circle
+    # end AI-written
     circles, row = make_row(xs, tank_height/2, D_cells)
     sim = Simulation((tank_length, tank_height), (1, 0), D_cells; ν=D_cells/Re, body=row)
 
@@ -134,13 +143,23 @@ end
 # AI-written (Claude Code, 2026-12-23); reviewed by D.M. on YYYY-MM-DD
 # Glue only: calls D.M.'s run_row and row_results, then saves everything in a new folder.
 # label is "rise" before the ISEF forms are signed and "isef" after
-function run_and_save(gaps, h; label="rise", t_max=t_max, runs_dir=joinpath(@__DIR__, "..", "runs"))
+function run_and_save(gaps, h; label="rise", t_max=t_max, runs_dir=joinpath(@__DIR__, "..", "runs"),
+    tank_height=tank_height, # TANK TEST
+    new_length=nothing,      # TANK TEST
+)
     label in ("rise", "isef") || error("label must be \"rise\" or \"isef\"")
     case = isempty(gaps) ? "single" : join(gaps, "-")
     folder = joinpath(runs_dir, "$(today())_$(label)_row-$(case)_M$(h.M)_C$(h.C)_K$(h.K)_theta$(h.Θ)_R$(h.R)")
+    tank_height == 16D_cells || (folder *= "_height$(tank_height / D_cells)D") # TANK TEST
+    new_length === nothing || (folder *= "_length$(new_length / D_cells)D")    # TANK TEST
+    tank_height % 4D_cells == 0 || error("tank_height must be a multiple of 4D_cells") # TANK TEST
+    new_length === nothing || new_length % 4D_cells == 0 || error("new_length must be a multiple of 4D_cells") # TANK TEST
     ispath(folder) && error("$folder already exists") # checked before the run, so no time is wasted
 
-    r = run_row(gaps, h; t_max=t_max)
+    r = run_row(gaps, h; t_max=t_max,
+        tank_height=tank_height, # TANK TEST
+        new_length=new_length,   # TANK TEST
+    )
     n = length(r.xs)
     mkpath(folder)
 
@@ -154,6 +173,7 @@ function run_and_save(gaps, h; label="rise", t_max=t_max, runs_dir=joinpath(@__D
     steps = diff(r.ts) # the time step changes during a run, so save its range
     writedlm(joinpath(folder, "settings.csv"),
              ["gaps_asked" join(gaps, " "); "gaps_used" join(diff(r.xs) ./ D_cells, " "); "x_cells" join(r.xs, " ");
+              "backend" WaterLily.backend; "threads" Threads.nthreads();
               "Re" Re; "D_cells" D_cells; "n" r.tank_length; "m" tank_height;
               "M" h.M; "C" h.C; "K" h.K; "theta" h.Θ; "Cp" h.Cp; "R" h.R;
               "dt_mean" mean(steps); "dt_min" minimum(steps); "dt_max" maximum(steps);
