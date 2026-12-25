@@ -157,7 +157,7 @@ end
 # Glue only: calls D.M.'s run_row and row_results, then saves everything in a new folder.
 # label is "rise" before the ISEF forms are signed and "isef" after
 # Updated 2026-12-24: grid, time step and maximum time options. Anything not normal goes in the folder name.
-function run_and_save(gaps, h; label="rise", t_max=t_max, runs_dir=joinpath(@__DIR__, "..", "runs"),
+function run_and_save(gaps, h; label="rise", t_max=t_max, runs_dir=joinpath(@__DIR__, "..", "final_runs"),
     D_cells=D_cells,         # GRID TEST
     dt_scale=1,              # STEP TEST
     tank_height=normal_height(D_cells), # TANK TEST

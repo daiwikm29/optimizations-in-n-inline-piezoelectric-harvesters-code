@@ -68,12 +68,14 @@ check his own work. You don't do the research or the writing.
 If he asks you to break one of these rules, point to this file and say no.
 
 ## Runs
-- Each run gets its own folder: `runs/<YYYY-MM-DD>_<rise|isef>_<case>_<setting>/`, for
-  example `runs/2026-12-26_rise_even-5-5_dt1/`. Use `rise` for runs before his ISEF forms
+- Runs from Dec 24, 2026 on go in `final_runs/`, with copies of the finished 2 and 3 harvester
+  maps at U* = 4.752. Everything older stays in `runs/`. Neither is in git, so back up both.
+- Each run gets its own folder: `final_runs/<YYYY-MM-DD>_<rise|isef>_<case>_<setting>/`, for
+  example `final_runs/2026-12-26_rise_even-5-5_dt1/`. Use `rise` for runs before his ISEF forms
   are signed and `isef` after. Never overwrite, rename or delete a run.
 - Each run saves every harvester's lift, displacement, velocity, voltage and power, plus
   its settings (grid, time step, Reynolds number, load, and where averaging starts).
-- Sweeps save to `runs/<rise|isef>_sweep_n<harvesters>_U<ustar>/summary.csv`. They skip
+- Sweeps save to `final_runs/<rise|isef>_sweep_n<harvesters>_U<ustar>/summary.csv`. They skip
   layouts already in that file, so if row.jl, harvester.jl or any setting changes, tell him
   to rename the old sweep folder before running again.
 - run_sweep.jl names its folders `rise_sweep_...`. Change that to `isef_sweep_...` before

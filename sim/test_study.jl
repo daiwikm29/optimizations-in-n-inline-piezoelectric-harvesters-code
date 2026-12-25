@@ -205,6 +205,21 @@ end
     end
 end
 
+@testset "unsteady rechecks" begin
+    # 4.5 4.5 is the best layout. On the finer grid it settles only by t = 1200, or never
+    for (settles, answer) in ((1200, :b_wins), (9999, :no_verdict))
+        mktempdir() do dir
+            r = withenv("FAKE_STEADY" => "1", "FAKE_SLOW" => "4.5-4.5 $settles") do
+                fake_study(dir, 3; error_size=5.0, gap_max=5.0)
+            end
+            @test r.finished && r.irregular_vs_best_even.answer == answer
+            @test rows(dir, "rise_sweep_n3_U4.752_D32_tmax1200") == ["4.5 4.5"]      # only the unsteady one, and once
+            @test count(==("4.5 4.5"), rows(dir, "rise_sweep_n3_U4.752_D32")) == 1
+            @test !isdir(joinpath(dir, "rise_sweep_n3_U4.752_height32D_tmax1200"))   # steady rechecks are not rerun
+        end
+    end
+end
+
 @testset "rules not written yet" begin
     mktempdir() do dir
         blank = joinpath(dir, "blank.jl")

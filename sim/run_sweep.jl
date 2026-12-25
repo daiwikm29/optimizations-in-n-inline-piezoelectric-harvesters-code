@@ -5,7 +5,7 @@
 # It uses these functions, all in sim/row.jl:
 #     harvester_at(ustar)                -> the harvester (M, C, K, Θ, Cp, R) at that tuning (D.M.)
 #     run_and_save(gaps, h; runs_dir)    -> runs one row and saves it; returns (; folder, r, q)
-# Each layout's own files go in runs/rise_sweep_.../layouts/.
+# Each layout's own files go in final_runs/rise_sweep_.../layouts/.
 #
 # From the repo root, using 4 processor cores:
 #   julia +1.11.9 -p 4 --project=sim sim/run_sweep.jl map      <ustar> <harvesters> <step>
@@ -68,7 +68,7 @@ const SUFFIX = (GRID == 16 ? "" : "_D$GRID") * (DT == 1 ? "" : "_dt$DT") *
 
 const LO = 1.5            # smallest gap, center to center, in diameters
 const HI = parse(Float64, get(given, "gap_max", "12"))   # largest gap
-folder = joinpath(get(ENV, "RUNS_DIR", "runs"), "rise_sweep_n$(n)_U$(ustar)$(SUFFIX)")
+folder = joinpath(get(ENV, "RUNS_DIR", "final_runs"), "rise_sweep_n$(n)_U$(ustar)$(SUFFIX)")
 
 # the 4th part: a list of layouts, or one number (a step or an error size)
 if mode == "layouts"

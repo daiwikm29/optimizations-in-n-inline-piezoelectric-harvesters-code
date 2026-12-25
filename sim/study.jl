@@ -15,7 +15,7 @@ include("optimizer.jl")   # for all_layouts
 include("row.jl")         # for D.M.'s window_powers and Harvester
 include(get(ENV, "RULES_FILE", "study_rules.jl"))
 
-const RUNS = normpath(joinpath(@__DIR__, "..", "runs"))
+const RUNS = normpath(joinpath(@__DIR__, "..", "final_runs"))
 
 # ---------- reading finished results ----------
 
@@ -197,13 +197,16 @@ function look(s)
     best = highest(steady)
     # rounded to 4 places for the file name. Row.jl then puts each harvester on the nearest grid cell
     same_length = irregular === nothing ? nothing : fill(round(sum(irregular.gaps)/(s.n - 1), digits=4), s.n - 1)
-    # rechecks, each found with the same time limit as the layout's normal result
+    # rechecks, each with the same time limit as the layout's normal result, then up to t = 1200 if unsteady
     setups = (fine = (; grid=s.fine_grid), tall = (; tank=32), half = (; dt=0.5))
     rechecks = Dict((kind, tmax) => read(; setups[kind]..., tmax) for kind in keys(setups) for tmax in (600, LONG))
-    # total power in a recheck, or nothing if it is unsteady or missing
+    # total power in a recheck, or nothing if it is missing or still unsteady at t = 1200
     function recheck(kind, r)
-        found = get(rechecks[(kind, r.tmax)], r.gaps, nothing)
-        return found === nothing || !found.steady ? nothing : found.total
+        for tmax in unique((r.tmax, LONG))
+            found = get(rechecks[(kind, tmax)], r.gaps, nothing)
+            found !== nothing && found.steady && return found.total
+        end
+        return nothing
     end
     # the error size for this n: never smaller than the one D.M. gave
     error_here, own_error = s.error_size, nothing
@@ -416,14 +419,20 @@ function next_batch(s, now, tried)
     isempty(unwritten) || return "these rules in study_rules.jl are not written yet: " * join(unwritten, ", ")
     now.best === nothing && return "no layout is steady"
 
-    # 6. rechecks on the finer grid and in the 32D tank, then the half step for the best layout
+    # 6. rechecks on the finer grid and in the 32D tank, and the half step for the best layout.
+    # D.M.: an unsteady recheck is rerun up to t = 1200. If it is still unsteady, there is no verdict
     chosen = recheck_list(s, now).chosen
     side_by_side = NamedTuple[]
     for (name, kind, rows) in (("recheck: finer grid", :fine, [chosen; now.best]), ("recheck: 32D tank", :tall, [chosen; now.best]),
-                               ("recheck: half step", :half, [now.best])), tmax in (600, LONG)
-        options = tmax == 600 ? now.setups[kind] : (; now.setups[kind]..., tmax)
-        todo = new([r.gaps for r in rows if r.tmax == tmax], now.rechecks[(kind, tmax)]; options)
-        isempty(todo) || push!(side_by_side, batch(name, todo; options))
+                               ("recheck: half step", :half, [now.best]))
+        needed = Dict{NamedTuple,Vector{Vector{Float64}}}()
+        for r in unique(r -> r.gaps, rows)
+            answer, options = look_at_test(now, kind, r, tried)
+            answer == :run && push!(get!(needed, options, Vector{Float64}[]), r.gaps)
+        end
+        for (options, layouts) in needed
+            push!(side_by_side, batch(name * (haskey(options, :tmax) ? ", up to t = $LONG" : ""), layouts; options))
+        end
     end
     isempty(side_by_side) || return side_by_side
     return nothing                                             # everything is finished
@@ -560,7 +569,7 @@ function report(s, now, r)
     warned || println(io, "None.")
 
     if !isempty(r.rechecked)
-        println(io, "\n## Rechecks\n\nTotal power. \"none\" means that run was unsteady or missing.\n\n| Gaps (D) | Normal | Grid ", s.fine_grid, " | 32D tank | Half step |\n|---|---|---|---|---|")
+        println(io, "\n## Rechecks\n\nTotal power. \"none\" means that run was missing, or still unsteady at t = $LONG.\n\n| Gaps (D) | Normal | Grid ", s.fine_grid, " | 32D tank | Half step |\n|---|---|---|---|---|")
         for x in r.rechecked
             println(io, "| ", label(x.gaps), " | ", show4(x.total), " | ", show4(now.recheck(:fine, x)), " | ", show4(now.recheck(:tall, x)), " | ",
                     x.gaps == now.best.gaps ? show4(now.recheck(:half, x)) : "not needed", " |")
@@ -585,7 +594,7 @@ end
     study(n; ustar=4.752, gap_max=12.0, error_size=nothing, max_runs=500, preview=false)
 
 Find the best layout for n harvesters, running whatever is not finished yet, and save a report in
-runs/study_n<n>_U<ustar>/. `gap_max` limits each gap, not the whole row. `error_size` is a percent of
+final_runs/study_n<n>_U<ustar>/. `gap_max` limits each gap, not the whole row. `error_size` is a percent of
 the best total. Leave it out to use the measured one: study(3) measures and saves it, and the other rows
 read it. Without one there is no verdict. `preview=true` shows the plan and starts nothing.
 `workers` is how many runs go at once, and `fine_grid` is the grid size for the rechecks.

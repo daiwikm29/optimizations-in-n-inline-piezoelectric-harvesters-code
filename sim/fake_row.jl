@@ -7,6 +7,7 @@
 #   gaps containing 5.5 -> crashes (must never win)
 #   anything else       -> a smooth hill, highest when every gap is 4.5
 #   10 and 10 on the finer grid -> never steady.  1.5 and 4.5 with the half step -> steady only by t = 1200
+# FAKE_SLOW="4.5-4.5 1200" makes that layout steady on the finer grid only if it may run to that time.
 # Setting FAKE_STEADY=1 makes every run steady, and FAKE_CRASH="4.375-4.375" crashes that layout. It also writes down the options it was given, so a
 # test can check they arrived.
 harvester_at(ustar) = (; ustar)
@@ -23,6 +24,8 @@ function run_and_save(gaps, h; runs_dir, D_cells, dt_scale, tank_height, t_max)
     gaps == [10.0, 10.0] && D_cells == 32 && (steady = false)
     gaps == [1.5, 4.5] && dt_scale == 0.5 && t_max < 1200 && (steady = false)
     haskey(ENV, "FAKE_STEADY") && (steady = true)
+    slow = split(get(ENV, "FAKE_SLOW", "none 0"))
+    slow[1] == join(gaps, "-") && D_cells == 32 && t_max < parse(Int, slow[2]) && (steady = false)
     change = (D_cells == 16 ? 1 : 0.98) * (dt_scale == 1 ? 1 : 0.99) * (tank_height == 16D_cells ? 1 : 0.97)
     total = steady ? change*(1 - 0.01sum(abs2, gaps .- 4.5)) : any(>=(9.5), gaps) ? 0.01 : 99.0
     if !steady   # study.jl reads these files to see the last windows of an unsteady run

@@ -22,3 +22,7 @@ desktop.ini
 final_runs/
 # The scan of 3 harvesters at U* 4, 5, 6, 7 and 8
 speed_scan/
+# AI-written (Codex, 2026-12-24); reviewed by D.M. on YYYY-MM-DD
+/COMPUTE_HANDOFF.md
+/COMPUTE_REVIEW.md
+# end AI-written

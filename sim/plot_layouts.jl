@@ -1,7 +1,7 @@
 # AI-written (Claude Code, 2026-12-24); reviewed by D.M. on YYYY-MM-DD
 # Plots 2 or 3 finished layouts of the same sweep on top of each other, to see why they differ.
 # It only reads saved files and never starts a simulation. From the repo root:
-#   julia +1.11.9 --project=sim sim/plot_layouts.jl runs/rise_sweep_n3_U4.752 "1.5 7.5" "1.5 8.0"
+#   julia +1.11.9 --project=sim sim/plot_layouts.jl final_runs/rise_sweep_n3_U4.752 "1.5 7.5" "1.5 8.0"
 # Left:  power of each harvester, averaged over one swing at a time, for the whole run.
 # Right: the last few swings that every run has. Time 0 is when that run's FRONT harvester passes the
 #        middle going up, so you can compare the timing of the harvesters behind it.
