@@ -108,3 +108,90 @@ To check that my code handles gaps correctly, I copied a published case with two
 In Test A, the front circle swung 0.508 diameters and the paper's swung 0.57, so mine was 10.9% low and failed my limit. The back circle swung 0.416 and the paper's swung 0.38, so mine was 9.4% high and passed. The front circle did swing more, as predicted, and both had settled by t = 1200.  I read the paper's amplitudes off a graph, so they could be off by about 0.02. Because Test A's front circle missed the limit, I did not count the gap check as passed.
 
 I think my tank was too short. It was 16 diameters tall and the paper's was 30, so the water may have been squeezed and sped up as it passed the circles. To test this, I am repeating the runs with a tank 32 diameters tall and changing nothing else. I already expect Test A's front circle to improve. I predict that Test B will also move closer to the paper. I am keeping the same limits of 10% and 5%. If the results still miss, tank height is not the whole problem, and I will test the grid next.
+
+12/24/26
+Today I wanted to starting getting into the process of getting the optimization algorithms, and sweep scripts ready so that after today hopefully i can run my vast amount of runs. But before I continue wanted to document my synthesis of rules and regulations of sorts for our runs.
+
+RULES FOR FINDING AND COMPARING THE BEST LAYOUTS
+1. SETUP
+Main results use U* = 4.752, chosen after seeing the speed scan.
+Every gap is 1.5D to 12D, center to center, for every number of harvesters.
+The smallest gap is 1.5D, not 2D, because earlier studies found their best
+spacings below 2D (Shan 1.7D, Cheng 1.3D to 1.5D).
+Run 2 to 5 harvesters first. Do 6 to 8 only if there is time.
+
+2. EVEN AND IRREGULAR
+Even: all gaps are equal. Irregular: the gaps are not all equal.
+2 harvesters have one gap, so they are always even. Comparing starts at 3.
+
+3. WINNING
+Score: total average power of the whole row.
+To win, a layout must be ahead by more than the error size on the normal setup AND still be higher in both rechecks. Otherwise it is a tie.
+If a recheck is unsteady, there is no verdict.
+
+4. RECHECKS
+Two separate runs for each layout: the finer grid, and the 32D tank.
+Always recheck the best irregular, the best even, and the even layout with
+the same total length as the best irregular.
+Add the highest others within the error size, up to 5 in total.
+List any that didn't fit.
+
+5. ERROR SIZE
+For each test layout, add the sizes of the changes in total power from the half step, the finer grid and the 32D tank. Divide by the best layout's
+normal total.
+Use three different steady 3-harvester layouts: the best one, one with a
+1.5D gap, and a long one (gaps near 12D). The largest answer is the error size.
+For every other n, do the same sum on its best layout. If it is bigger, use
+it for that n and redo the comparison. Never use a smaller one.
+
+6. UNSTEADY RUNS
+Unsteady and failed runs are never ranked.
+Cutoff = best steady total in that comparison x (1 - error size).
+A layout "might win" if its highest recent window reaches the cutoff.
+For each n, if 10 or fewer are unsteady, rerun them all to t = 1200.
+If more, rerun those that might be best overall, might be the best even, are
+the same-length even layout, or still had rising power.
+If one is still unsteady and might win, name it and give no verdict for that
+comparison. Otherwise leave it out and list it.
+
+7. LIMITS
+A best layout with a gap at 12D is at the edge, not a proven best. Extend
+that search to 16D if there is time. If not, say so.
+For 4 or more harvesters, say "best found", because not every layout was run.
+
+8. STILL UNDECIDED
+What counts as "still had rising power".
+The exact size of the finer grid.
+
+ORDER: error size, then reruns, then rechecks, then verdicts.
+All runs are planned to stop by Dec 28 at noon.
+
+## My predictions (Dec 24, 2026)
+Written before the runs past 8D, the runs with 4 or more harvesters, and the
+rechecks. I had already seen the runs for 2 and 3 harvesters up to 8D.
+
+**1. What happens to total power when the gaps go past 8D?**
+I predict it will keep increasing, but it might not beat the layouts where the
+harvesters are close together. From pictures and simulations of the vortices
+coming off a harvester, the strongest forces seem to be right around it, and
+they get weaker farther downstream. So I think power will be highest at close
+gaps, drop at moderate gaps (about ___D to ___D), then rise again at large gaps
+as each harvester gets closer to working independently.
+
+**2. For each number of harvesters, will even or uneven gaps win?**
+I think uneven gaps will win, because each harvester has a different amount of
+vortices and water pushing on it.
+
+**3. Will the best pattern stay the same as the row grows?**
+I think a similar pattern will show up, but not with exactly the same numbers.
+By "similar" I mean ___.
+
+**4. Which position in the row will make the most power?**
+I think the last one will, because it has the forces from all the previous
+harvesters hitting it.
+
+**5. Which will change the results most: time step, grid or tank?**
+I think the grid will, because it determines the accuracy the most. The tank
+made a difference in [the front harvester?], but if every harvester is in the
+same conditions, I don't think it will change how the layouts compare. Halving
+the time step has barely changed anything so far, so I don't expect much there.

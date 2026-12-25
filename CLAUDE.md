@@ -85,8 +85,8 @@ If he asks you to break one of these rules, point to this file and say no.
 - A layout is better only if it wins by more than his error size, which he measures from
   his own finer-grid and half-time-step runs.
 - Even against uneven is compared at the same number of harvesters and the same total length.
-- For 5 or more harvesters, say "best found", because the optimizer skips most layouts.
-- A best gap at the edge of the range (1.5D or 8D) is an edge, not a true best.
+- For 4 or more harvesters, say "best found", because the optimizer skips most layouts.
+- A best gap at the edge of the range (1.5D or 12D) is an edge, not a true best.
 
 ## Every session
 1. At the start, read the last 3 rows of ai_log.md and the end of project_notebook.md, then
