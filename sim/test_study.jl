@@ -224,7 +224,7 @@ end
     mktempdir() do dir
         blank = joinpath(dir, "blank.jl")
         write(blank, replace(read(STAND_IN, String), r"= .*" => "= nothing"))
-        code = """include("$(joinpath(@__DIR__, "study.jl"))"); study(2; error_size=5.0, workers=1, check_running=false, runs_dir="$dir")"""
+        code = """include($(repr(joinpath(@__DIR__, "study.jl")))); study(2; error_size=5.0, workers=1, check_running=false, runs_dir=$(repr(dir)))"""   # repr keeps the \\ in Windows paths
         out = read(addenv(`$(Base.julia_cmd()) --project=$(@__DIR__) -e $code`, "RULES_FILE" => blank), String)
         @test contains(out, "not written yet: cutoff, row_totals, might_win, still_rising, layout_error, verdict")
     end
