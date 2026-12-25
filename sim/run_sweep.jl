@@ -21,7 +21,7 @@
 #   dt=0.5       fraction of the normal step    normally 1
 #   tank=32      tank height in diameters       normally 16
 #   tmax=1200    longest a run may last         normally 600
-#   gap_max=12   largest gap                    normally 12 for regular, 8 for map and optimize
+#   gap_max=16   largest gap                    normally 12
 # Any change to the first four goes in its own folder, for example rise_sweep_n3_U4.752_D32_dt0.5,
 # so those runs never mix with the normal ones.
 #
@@ -67,7 +67,7 @@ const SUFFIX = (GRID == 16 ? "" : "_D$GRID") * (DT == 1 ? "" : "_dt$DT") *
                (TANK == 16 ? "" : "_height$(TANK)D") * (TMAX == 600 ? "" : "_tmax$TMAX")
 
 const LO = 1.5            # smallest gap, center to center, in diameters
-const HI = parse(Float64, get(given, "gap_max", mode in ("regular", "layouts") ? "12" : "8"))   # largest gap
+const HI = parse(Float64, get(given, "gap_max", "12"))   # largest gap
 folder = joinpath(get(ENV, "RUNS_DIR", "runs"), "rise_sweep_n$(n)_U$(ustar)$(SUFFIX)")
 
 # the 4th part: a list of layouts, or one number (a step or an error size)
@@ -144,12 +144,18 @@ elseif mode == "regular"
 elseif mode == "layouts"
     run_many(unique(chosen))
 else
-    # 5 harvesters: a 1D grid is too many runs, so start from a coarser one
+    # First grid (D.M.'s plan, 2026-12-24). A 1D grid is too many runs for 4 or more harvesters.
+    # 4 harvesters: gaps 1.5, 3.5, 5.5, 7.5, 9.5, 11.5 (216 runs), then small moves of 1, 0.5, 0.25
+    # 5 harvesters: gaps 2, 5, 8, 11 (256 runs), then small moves of 1, 0.5, 0.25
     # 6 or more: even that is too many, so start from every even layout, plus the best layouts of
     # the row one shorter with one gap added at the back or front (run the shorter row first)
-    first = nothing
-    if n == 5
-        first = all_layouts(n - 1, [2.0, 4.5, 7.0])
+    first, big, first_step = nothing, 1.0, 0.5
+    if n == 4
+        big, first_step = 2.0, 1.0
+        first = all_layouts(n - 1, LO:big:HI)
+    elseif n == 5
+        big, first_step = 3.0, 1.0
+        first = all_layouts(n - 1, 2.0:big:HI)
     elseif n >= 6
         shorter = joinpath(dirname(folder), "rise_sweep_n$(n-1)_U$(ustar)$(SUFFIX)", "summary.csv")
         (isfile(shorter) && countlines(shorter) > 1) || error("run the optimizer for $(n-1) harvesters at this ustar first")
@@ -162,13 +168,28 @@ else
             push!(first, [old; g], [g; old])
         end
     end
-    r = optimize_gaps(run_many, n - 1; lo=LO, hi=HI, error_size=extra, first_layouts=first)
+    r = optimize_gaps(run_many, n - 1; lo=LO, hi=HI, error_size=extra, first_layouts=first, big, first_step)
     if isfinite(r.score)
         println("\nBest steady layout found: ", r.best, "   total ", r.score, "   layouts run: ", length(r.tried))
         println("Other good hills: ", r.hills)
     else
         println("\nNo best layout: none of the ", length(r.tried), " layouts tried was steady")
     end
+end
+
+# warn if the highest steady total, or the highest one with equal gaps, sits on a gap limit
+function warn_edges(name, layouts)
+    ranked = [(rank_score(done[g]...), g) for g in layouts if isfinite(rank_score(done[g]...))]
+    isempty(ranked) && return
+    g = maximum(ranked)[2]
+    gaps = parse.(Float64, split(g))
+    any(>=(HI), gaps) && println("\nWARNING: the highest ", name, " so far (", g, ") has a gap at the largest limit, ",
+                                 HI, "D. To search further, use a bigger gap_max, such as gap_max=16")
+    any(<=(LO), gaps) && println("\nWARNING: the highest ", name, " so far (", g, ") has a gap at the smallest limit, ", LO, "D")
+end
+if mode != "layouts"
+    warn_edges("steady layout", keys(done))
+    n > 2 && warn_edges("steady even layout", [g for g in keys(done) if allequal(split(g))])
 end
 
 # always finish by listing what was not ranked

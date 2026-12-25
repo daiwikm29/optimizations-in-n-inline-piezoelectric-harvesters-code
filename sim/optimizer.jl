@@ -23,18 +23,20 @@ function parabola_shift(left, middle, right, step)
 end
 
 """
-    optimize_gaps(run_many, n_gaps; lo=1.5, hi=8.0, big=1.0, smallest=0.25, starts=3, error_size=0.0)
+    optimize_gaps(run_many, n_gaps; lo=1.5, hi=12.0, big=1.0, smallest=0.25, starts=3, error_size=0.0)
 
 1. Run every layout on a grid with the `big` step (or the layouts in `first_layouts`).
-2. Take the best `starts` hills.
+2. Take the best `starts` hills. They must be more than `big` apart in at least one gap, so
+   neighbors on the grid don't count as two hills. Set `big` to the grid's step.
 3. On each hill, try one step up and down in every gap, plus the parabola guess.
    Move if the score improves by more than the error size. If nothing improves, halve the step.
+   The first small step is `first_step`, normally half of `big`.
    `error_size` is a percent, so in score units it is error_size/100 * the best score so far.
 4. Stop when the step is below `smallest`.
 Returns every layout tried with its score, and the best one.
 """
-function optimize_gaps(run_many, n_gaps; lo=1.5, hi=8.0, big=1.0, smallest=0.25, starts=3,
-                       error_size=0.0, first_layouts=nothing)
+function optimize_gaps(run_many, n_gaps; lo=1.5, hi=12.0, big=1.0, smallest=0.25, starts=3,
+                       error_size=0.0, first_layouts=nothing, first_step=big/2)
     seen = Dict{Vector{Float64},Float64}()
     function run_new(layouts)                      # skip anything already run
         todo = unique(filter(g -> !haskey(seen, g), layouts))
@@ -54,7 +56,7 @@ function optimize_gaps(run_many, n_gaps; lo=1.5, hi=8.0, big=1.0, smallest=0.25,
         length(hills) == starts && break
     end
 
-    steps = fill(big/2, length(hills)); active = trues(length(hills))
+    steps = fill(float(first_step), length(hills)); active = trues(length(hills))
     while any(active)
         # neighbours of every active hill, all in one batch so they can run in parallel
         batch = Vector{Float64}[]

@@ -58,7 +58,7 @@ nrows(dir, name) = countlines(joinpath(dir, name, "summary.csv")) - 1
     mktempdir() do dir
         # nothing steady at all: it must say so instead of naming a best
         old = mkpath(joinpath(dir, "rise_sweep_n2_U4.0"))
-        rows = ["$g,50.0,false,1.0,x,1,1,1" for g in 1.5:0.25:8.0]
+        rows = ["$g,50.0,false,1.0,x,1,1,1" for g in 1.5:0.25:12.0]
         write(joinpath(old, "summary.csv"), join(["gaps,total_power,steady,seconds,finished,power,amplitude,frequency"; rows], "\n") * "\n")
         out = fake_sweep(dir, "optimize", 4.0, 2, 0.0)
         @test occursin("No best layout", out)
@@ -81,6 +81,31 @@ end
         @test length(want) == 21
         @test sort(gaps) == sort([want; "2.0 3.0"])             # equal gaps only, none run twice
         @test occursin("4.5 4.5,0.123", read(joinpath(old, "summary.csv"), String))
+    end
+end
+
+@testset "12D limit and first grids" begin
+    header = "gaps,total_power,steady,seconds,finished,power,amplitude,frequency"
+    mktempdir() do dir
+        # power that keeps rising with the gap: the best is at the limit, so it must warn
+        old = mkpath(joinpath(dir, "rise_sweep_n2_U4.0"))
+        write(joinpath(old, "summary.csv"), join([header; ["$g,$g,true,1.0,x,1,1,1" for g in 1.5:0.25:12.0]], "\n") * "\n")
+        out = fake_sweep(dir, "optimize", 4.0, 2, 0.0)
+        @test occursin("[12.0]", best_line(out))
+        @test occursin("(12.0) has a gap at the largest limit, 12.0D", out)
+    end
+    mktempdir() do dir
+        out = fake_sweep(dir, "map", 4.0, 2, 0.5)
+        @test nrows(dir, "rise_sweep_n2_U4.0") == 21            # 22 gaps up to 12D, minus the pretend crash
+        @test !occursin("WARNING", out)                         # the best is 4.5, not on a limit
+    end
+    for (n, first_grid) in ((4, 1.5:2.0:11.5), (5, 2.0:3.0:11.0))
+        mktempdir() do dir
+            fake_sweep(dir, "optimize", 4.0, n, 0.0)
+            tried = Set(gaps_in(dir, "rise_sweep_n$(n)_U4.0"))
+            ok = filter(g -> !(5.5 in g), vec(collect(Iterators.product(ntuple(_ -> first_grid, n - 1)...))))
+            @test all(join(g, " ") in tried for g in ok)
+        end
     end
 end
 
