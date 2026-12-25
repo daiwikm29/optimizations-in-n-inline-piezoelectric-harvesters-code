@@ -18,8 +18,8 @@ check his own work. You don't do the research or the writing.
 
 ## How the code fits together
 - `sim/harvester.jl`: harvester equations, conversions, average power (his)
-- `sim/row.jl`: `run_row(gaps; ustar)` runs one row and returns
-  `(; power, amplitude, frequency, steady)`. It loads harvester.jl (his)
+- `sim/row.jl`: `harvester_at(ustar)` sets the harvester for a tuning, `run_row(gaps, h)`
+  runs one row and `row_results` works out the power (his). `run_and_save` saves it (AI-written)
 - `sim/run_sweep.jl`: runs many layouts at once and saves `summary.csv` (AI-written)
 - `sim/optimizer.jl`: searches for the best gaps (AI-written first version; he plans to
   write his own from his big-steps-then-halving idea)

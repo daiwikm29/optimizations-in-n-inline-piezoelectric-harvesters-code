@@ -2,7 +2,7 @@ using WaterLily, DelimitedFiles, Dates, Statistics
 include("harvester.jl")
 
 function row_positions(gaps, D_cells)
-    all(gaps .>= 2.0) || error("gaps must be >= 2.0")
+    all(gaps .>= 1.5) || error("gaps must be >= 1.5")
     distances = [0; cumsum(gaps)] #turn gaps into distances, starting at 0 so now the inital gaps has been turned into postions
     xs = 8D_cells .+ round.(Int, distances .* D_cells) #distances into grid cells
     needed = xs[end] + 16D_cells
@@ -55,10 +55,17 @@ function is_steady(powers)
     maximum(recent) - minimum(recent) < steady_limit * mean(recent)
 end
 
+# AI-written (Claude Code, 2026-12-24); reviewed by D.M. on YYYY-MM-DD
+# the normal tank height on a grid with D cells per diameter: the same number of diameters, so more cells
+normal_height(D) = tank_height * D ÷ D_cells
+# end AI-written
+
 # run a row of harvesters until every one makes steady power
 function run_row(gaps, h; t_max=t_max,
-    # AI-written (Claude Code, 2026-12-23); reviewed by D.M. on YYYY-MM-DD
-    tank_height=tank_height, # TANK TEST: tank height in grid cells, normally 16D_cells
+    # AI-written (Claude Code, 2026-12-23 and 2026-12-24); reviewed by D.M. on YYYY-MM-DD
+    D_cells=D_cells,         # GRID TEST: cells per diameter, normally 16. Must stay above tank_height
+    dt_scale=1,              # STEP TEST: 0.5 means half of WaterLily's own time step
+    tank_height=normal_height(D_cells), # TANK TEST: tank height in grid cells, normally 16D_cells
     new_length=nothing,      # TANK TEST: tank length in grid cells, normally set by row_positions
     # end AI-written
 )
@@ -79,6 +86,12 @@ function run_row(gaps, h; t_max=t_max,
     steady = false
 
     while sim_time(sim) < t_max && !steady
+        # AI-written (Claude Code, 2026-12-24); reviewed by D.M. on YYYY-MM-DD
+        if dt_scale != 1 # STEP TEST: shrink the next step before anything uses it
+            c = sim.clock
+            sim.clock = WaterLily.Clock(c.t, c.it, oftype(c.Δt, c.Δt * dt_scale), c.Δt⁰)
+        end
+        # end AI-written
         dt = time_from_grid(sim.clock.Δt, D_cells) #step 1: size of this step, in harvester units
         sim_step!(sim) #step 2: move the water and all the circles
         push!(ts, sim_time(sim))
@@ -143,8 +156,11 @@ end
 # AI-written (Claude Code, 2026-12-23); reviewed by D.M. on YYYY-MM-DD
 # Glue only: calls D.M.'s run_row and row_results, then saves everything in a new folder.
 # label is "rise" before the ISEF forms are signed and "isef" after
+# Updated 2026-12-24: grid, time step and maximum time options. Anything not normal goes in the folder name.
 function run_and_save(gaps, h; label="rise", t_max=t_max, runs_dir=joinpath(@__DIR__, "..", "runs"),
-    tank_height=tank_height, # TANK TEST
+    D_cells=D_cells,         # GRID TEST
+    dt_scale=1,              # STEP TEST
+    tank_height=normal_height(D_cells), # TANK TEST
     new_length=nothing,      # TANK TEST
 )
     label in ("rise", "isef") || error("label must be \"rise\" or \"isef\"")
@@ -152,11 +168,18 @@ function run_and_save(gaps, h; label="rise", t_max=t_max, runs_dir=joinpath(@__D
     folder = joinpath(runs_dir, "$(today())_$(label)_row-$(case)_M$(h.M)_C$(h.C)_K$(h.K)_theta$(h.Θ)_R$(h.R)")
     tank_height == 16D_cells || (folder *= "_height$(tank_height / D_cells)D") # TANK TEST
     new_length === nothing || (folder *= "_length$(new_length / D_cells)D")    # TANK TEST
+    D_cells == 16 || (folder *= "_D$(D_cells)")                                # GRID TEST
+    dt_scale == 1 || (folder *= "_dt$(dt_scale)")                              # STEP TEST
+    t_max == 600 || (folder *= "_tmax$(t_max)")
+    D_cells % 8 == 0 || error("D_cells must be a multiple of 8")               # GRID TEST
+    0 < dt_scale <= 1 || error("dt_scale must be above 0 and at most 1")       # STEP TEST
     tank_height % 4D_cells == 0 || error("tank_height must be a multiple of 4D_cells") # TANK TEST
     new_length === nothing || new_length % 4D_cells == 0 || error("new_length must be a multiple of 4D_cells") # TANK TEST
     ispath(folder) && error("$folder already exists") # checked before the run, so no time is wasted
 
     r = run_row(gaps, h; t_max=t_max,
+        D_cells=D_cells,         # GRID TEST
+        dt_scale=dt_scale,       # STEP TEST
         tank_height=tank_height, # TANK TEST
         new_length=new_length,   # TANK TEST
     )
@@ -176,7 +199,7 @@ function run_and_save(gaps, h; label="rise", t_max=t_max, runs_dir=joinpath(@__D
               "backend" WaterLily.backend; "threads" Threads.nthreads();
               "Re" Re; "D_cells" D_cells; "n" r.tank_length; "m" tank_height;
               "M" h.M; "C" h.C; "K" h.K; "theta" h.Θ; "Cp" h.Cp; "R" h.R;
-              "dt_mean" mean(steps); "dt_min" minimum(steps); "dt_max" maximum(steps);
+              "dt_scale" dt_scale; "dt_mean" mean(steps); "dt_min" minimum(steps); "dt_max" maximum(steps);
               "t_max" t_max; "t_min" r.t_min; "average_time" average_time; "check_every" check_every;
               "window_swings" window_swings; "windows_needed" windows_needed; "steady_limit" steady_limit], ',')
 
@@ -195,3 +218,13 @@ function run_and_save(gaps, h; label="rise", t_max=t_max, runs_dir=joinpath(@__D
     return (; folder, r, q)
 end
 # end AI-written
+
+# the harvester at a given tuning U*
+function harvester_at(ustar)
+    M = 2.5                      # mass, same at every tuning
+    ω = 2π / ustar               # natural frequency
+    K = M * ω^2                  # stiffness that gives that frequency
+    Θ = sqrt(0.0597 * K)         # keeps the coupling ratio Θ²/(K*Cp) at 0.0597
+    R = 0.70 * ustar / 4.752     # keeps R*Cp*ω the same at every tuning
+    return Harvester(; M, C = 0.0, K, Θ, Cp = 1.0, R)
+end

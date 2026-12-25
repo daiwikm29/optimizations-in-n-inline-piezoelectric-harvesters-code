@@ -23,17 +23,18 @@ function parabola_shift(left, middle, right, step)
 end
 
 """
-    optimize_gaps(run_many, n_gaps; lo=1.5, hi=8.0, big=1.0, smallest=0.25, starts=3, noise=0.0)
+    optimize_gaps(run_many, n_gaps; lo=1.5, hi=8.0, big=1.0, smallest=0.25, starts=3, error_size=0.0)
 
 1. Run every layout on a grid with the `big` step (or the layouts in `first_layouts`).
 2. Take the best `starts` hills.
 3. On each hill, try one step up and down in every gap, plus the parabola guess.
-   Move if the score improves by more than `noise`. If nothing improves, halve the step.
+   Move if the score improves by more than the error size. If nothing improves, halve the step.
+   `error_size` is a percent, so in score units it is error_size/100 * the best score so far.
 4. Stop when the step is below `smallest`.
 Returns every layout tried with its score, and the best one.
 """
 function optimize_gaps(run_many, n_gaps; lo=1.5, hi=8.0, big=1.0, smallest=0.25, starts=3,
-                       noise=0.0, first_layouts=nothing)
+                       error_size=0.0, first_layouts=nothing)
     seen = Dict{Vector{Float64},Float64}()
     function run_new(layouts)                      # skip anything already run
         todo = unique(filter(g -> !haskey(seen, g), layouts))
@@ -48,6 +49,7 @@ function optimize_gaps(run_many, n_gaps; lo=1.5, hi=8.0, big=1.0, smallest=0.25,
     order = sort(collect(keys(seen)); by = g -> -seen[g])
     hills = Vector{Float64}[]
     for g in order
+        isfinite(seen[g]) || break   # Claude Code, 2026-12-24: never start from an unsteady or failed layout
         all(maximum(abs.(g .- h)) > 1.01big for h in hills) && push!(hills, g)
         length(hills) == starts && break
     end
@@ -71,6 +73,7 @@ function optimize_gaps(run_many, n_gaps; lo=1.5, hi=8.0, big=1.0, smallest=0.25,
             guesses[k] = snap(g, lo, hi, smallest)
         end
         run_new(collect(values(guesses)))
+        noise = error_size/100 * maximum(values(seen))   # Claude Code, 2026-12-24: percent -> score units
         for k in findall(active)
             near = [guesses[k]]
             for i in 1:n_gaps, sgn in (-1, 1)

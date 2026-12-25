@@ -1,2 +1,2 @@
 [WaterLily]
-backend = "KernelAbstractions"
+backend = "SIMD"

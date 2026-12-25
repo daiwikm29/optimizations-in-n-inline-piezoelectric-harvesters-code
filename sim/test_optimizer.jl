@@ -22,6 +22,11 @@ edge(g)      = sum(g)                                                    # best 
     # a layout that failed to run must not break the search
     broken(g) = g == [5.0, 5.0] ? -Inf : one_hill(g)
     @test all(isfinite, optimize_gaps(batch(broken), 2; lo=3.0).best)
+    # the error size is a percent of the best score (Claude Code, 2026-12-24). Around the start, 3.0,
+    # the best step up is from 100 to 104: worth moving for at 3 percent, not at 5 percent
+    small_step(g) = g[1] >= 3.5 ? 104.0 : 100.0
+    moved(p) = optimize_gaps(batch(small_step), 1; lo=3.0, first_layouts=[[3.0]], error_size=p).hills[1] != [3.0]
+    @test moved(3.0) && !moved(5.0)
     calls = Ref(0); optimize_gaps(l -> (calls[] += length(l); [one_hill(g) for g in l]), 2; lo=3.0)
     @test calls[] == length(optimize_gaps(batch(one_hill), 2; lo=3.0).tried)     # nothing is run twice
 end
