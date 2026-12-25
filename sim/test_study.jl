@@ -9,7 +9,7 @@ cutoff(best_total, error_size) = 0.9best_total
 row_totals(windows) = sum(windows)
 might_win(totals, cut) = totals[end] >= cut
 still_rising(totals) = totals[end] > 2totals[1]
-layout_error(normal, half, fine, tall, best_total) = 7.0
+layout_error(normal, half, fine, tall, best_total) = 7normal
 verdict(a, b, best_total, error_size) = a.fine === nothing ? :no_verdict : a.normal > b.normal ? :a_wins : :b_wins
 """)
 ENV["RULES_FILE"] = STAND_IN
@@ -129,6 +129,47 @@ end
     end
 end
 
+@testset "measuring the error size" begin
+    mktempdir() do dir
+        r = fake_study(dir, 3)                                               # no error size given
+        @test r.finished && r.error_size == 7.0
+        kept = Dict(split(line, ',')[1] => split(line, ',') for line in eachline(error_file(dir)))
+        @test kept["best"][2] == "4.5 4.5"
+        @test kept["close"][2] == "1.5 4.5"                                  # the highest total with a 1.5D gap
+        @test rows(dir, "rise_sweep_n3_U4.752_dt0.5_tmax1200") == ["1.5 4.5"]        # unsteady, so rerun longer
+        # 10 10 was picked, stayed unsteady on the finer grid even by 1200, and was swapped for the next one
+        @test rows(dir, "rise_sweep_n3_U4.752_D32_tmax1200") == ["10.0 10.0"]
+        @test kept["long"][2] == "10.0 10.5"
+        @test only(v for (k, v) in kept if startswith(k, "skipped long"))[2] == "10.0 10.0"
+        @test parse(Float64, last(kept["error_size"])) == maximum(parse(Float64, last(kept[k])) for k in ("best", "close", "long"))
+        @test contains(read(r.file, String), "How the error size was measured")
+        before = read(error_file(dir), String)
+        @test fake_study(dir, 3).finished && read(error_file(dir), String) == before   # measured once, then kept
+        @test fake_study(dir, 2).finished                                    # other rows read the saved one
+        @test_throws ErrorException fake_study(dir, 2; fine_grid=24)         # but not for a different grid
+    end
+    mktempdir() do dir
+        r = fake_study(dir, 3; gap_max=5.0)                                  # no long layouts to test
+        @test !r.finished && contains(r.stopped, "no steady layout with every gap at least 10.0D")
+        @test !isfile(error_file(dir)) && r.irregular_vs_best_even.answer == :no_verdict
+    end
+end
+
+@testset "three different layouts for the error size" begin
+    # the best layout can also be the highest one with a 1.5D gap, or the highest long one. It must not be used twice
+    made_up(g, total) = (; gaps=g, total, steady=true, tmax=600)
+    setups = (fine = (; grid=32), tall = (; tank=32), half = (; dt=0.5))
+    rechecks = Dict((kind, tmax) => Dict{Vector{Float64},NamedTuple}() for kind in keys(setups) for tmax in (600, LONG))
+    function picked(rows...)
+        now = (; steady=collect(rows), best=highest(rows), setups, rechecks)
+        return [c.r.gaps for c in error_tests((;), now, Set{Any}()).chosen]
+    end
+    others = (made_up([1.5, 6.0], 0.9), made_up([10.0, 12.0], 0.8), made_up([4.0, 4.0], 0.7))
+    @test picked(made_up([1.5, 4.0], 1.0), others...) == [[1.5, 4.0], [1.5, 6.0], [10.0, 12.0]]
+    @test picked(made_up([10.0, 11.0], 1.0), others...) == [[10.0, 11.0], [1.5, 6.0], [10.0, 12.0]]
+    @test picked(made_up([4.0, 4.5], 1.0), others...) == [[4.0, 4.5], [1.5, 6.0], [10.0, 12.0]]
+end
+
 @testset "a verdict, and 4 harvesters" begin
     withenv("FAKE_STEADY" => "1") do
         mktempdir() do dir
@@ -138,11 +179,22 @@ end
             @test contains(read(r.file, String), "even wins")
         end
         mktempdir() do dir
+            # the same-length even layout crashes: study must finish, list it, and give no verdict against it
+            r = withenv(() -> fake_study(dir, 3; error_size=5.0, gap_max=5.0), "FAKE_CRASH" => "4.375-4.375")
+            @test r.finished && r.same_length_even === nothing
+            @test r.irregular_vs_same_length.answer == :no_verdict
+            @test r.irregular_vs_best_even.answer == :b_wins                 # the other comparison still works
+            @test any(startswith("4.375 4.375 ("), r.failed)
+        end
+        mktempdir() do dir
             r = fake_study(dir, 4)                                           # the optimizer needs an error size
             @test !r.finished && contains(r.stopped, "optimizer needs error_size")
             r = fake_study(dir, 4; error_size=1.0)
             @test r.finished && allunique(rows(dir, "rise_sweep_n4_U4.752"))
             @test contains(read(r.file, String), "Best found irregular")
+            # layouts that crash inside the optimizer are listed, and each one only once
+            @test any(endswith("(optimizer)"), r.failed) && contains(read(r.file, String), "(optimizer)")
+            @test allunique(first.(split.(r.failed, " ("))) && all(contains("5.5"), r.failed)
             @test sum(r.same_length_even.gaps) ≈ sum(r.best_irregular.gaps) atol=0.001
             @test_throws ErrorException fake_study(dir, 6; error_size=1.0)   # needs the 5-harvester results
         end

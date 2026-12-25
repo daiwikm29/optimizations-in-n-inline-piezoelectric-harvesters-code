@@ -3,8 +3,8 @@
 #
 # From the repo root:
 #   julia +1.11.9 --project=sim -e 'include("sim/study.jl"); study(3; preview=true)'     show the plan only
-#   julia +1.11.9 --project=sim -e 'include("sim/study.jl"); study(3)'                    before the error size is known
-#   julia +1.11.9 --project=sim -e 'include("sim/study.jl"); study(3; error_size=...)'    everything
+#   julia +1.11.9 --project=sim -e 'include("sim/study.jl"); study(3)'                    everything for 3 harvesters
+# study(3) also measures the error size and saves it. The other rows read it, so run study(3) first.
 # The preview only reads files. It never starts a simulation or creates a folder.
 # If study stops, start it again with the same command. Every finished run is reused.
 #
@@ -79,7 +79,7 @@ function hours(n, layouts, t)
 end
 
 "The stages study will go through, with the new runs and hours for each. Reads files only."
-function make_plan(n, ustar; gap_max=12.0, max_runs=500, runs_dir=RUNS)
+function make_plan(n, ustar; gap_max=12.0, max_runs=500, error_size=nothing, runs_dir=RUNS)
     done = read_sweep(n, ustar; runs_dir)
     new(layouts) = [g for g in layouts if !haskey(done, g)]
     even = [fill(g, n - 1) for g in 1.5:0.5:gap_max]
@@ -113,6 +113,10 @@ function make_plan(n, ustar; gap_max=12.0, max_runs=500, runs_dir=RUNS)
         others = count(g -> !(g in first) && !(g in even), keys(done))      # small moves already finished
         stage!("optimizer: small moves", fill(typical, max(0, SMALL_MOVES[n] - others)), false)
     end
+    if n == 3 && error_size === nothing
+        stage!("measure the error size (3 layouts, 3 tests)", fill(typical, 3), false; cost=GRID_COST + TANK_COST + STEP_HALF_COST)
+        push!(stages, (; pop!(stages)..., runs=9))
+    end
     unsteady = count(r -> !r.steady, values(done))
     stage!("longer reruns of unsteady layouts", fill(typical, 10), false; fast=1200, slow=1200)
     n > 2 && stage!("even layout as long as the winner", [typical], false)
@@ -136,7 +140,8 @@ function print_plan(n, ustar, plan; error_size, max_runs)
     total(f) = round(sum(f, plan.stages), digits=1)
     println(rpad("Total", 44), lpad("~" * string(sum(s -> s.runs, plan.stages)), 10), "   ", total(s -> s.fast), " to ", total(s -> s.slow))
     println("\n~ is a guess, because the number of runs depends on the results.")
-    error_size === nothing && println("No error_size given: study will not give a verdict without it.")
+    error_size === nothing && println(n == 3 ? "The error size will be measured on the way." : "There is no error size yet, so run study(3) first.")
+    error_size === nothing || println("Error size: ", round(error_size, sigdigits=4), "%")
     n >= 6 && println("Rows of 6 or more build on the ", n - 1, "-harvester results, so finish those first.")
 end
 
@@ -150,7 +155,8 @@ const FEW = 3                   # how many of the best layouts get 0.25D steps a
 
 is_even(gaps) = allequal(gaps)
 label(gaps) = join(gaps, " ")
-highest(rows) = isempty(rows) ? nothing : argmax(r -> r.total, rows)
+strongest_first(rows) = sort(collect(rows); by = r -> (-r.total, r.gaps))   # equal totals go by gaps, so a restart picks the same one
+highest(rows) = isempty(rows) ? nothing : first(strongest_first(rows))
 missing_rules() = [name for (name, answer) in (
     ("cutoff", cutoff(1.0, 5.0)), ("row_totals", row_totals([[1.0, 1, 1, 1], [1.0, 1, 1, 1]])),
     ("might_win", might_win([1.0, 1, 1, 1], 0.5)), ("still_rising", still_rising([1.0, 1, 1, 1])),
@@ -230,18 +236,119 @@ end
 
 # The layouts to recheck, and any others within the error size that didn't fit
 function recheck_list(s, now)
-    always = [now.irregular, now.even]
-    now.same_length === nothing || push!(always, get(now.layouts, now.same_length, nothing))
-    always = unique(r -> r.gaps, filter(r -> r !== nothing && r.steady, always))
+    same = now.same_length === nothing ? nothing : get(now.layouts, now.same_length, nothing)   # nothing if it crashed
+    always = unique(r -> r.gaps, [r for r in (now.irregular, now.even, same) if r !== nothing && r.steady])
     close = filter(r -> r.total >= cutoff(now.best.total, now.error_here), now.steady)
-    others = sort(filter(r -> !(r.gaps in [a.gaps for a in always]), close); by = r -> -r.total)
+    others = strongest_first(filter(r -> !(r.gaps in [a.gaps for a in always]), close))
     room = max(0, RECHECK_LIMIT - length(always))
     return (; chosen = [always; first(others, room)], left_out = collect(Iterators.drop(others, room)), close)
 end
 
+# ---------- measuring the error size ----------
+# D.M.'s rule: three different steady 3-harvester layouts, each run with the half step, the finer grid
+# and the 32D tank. layout_error turns each one into a percent, and the largest is the error size.
+#   best:  the highest total
+#   close: the highest total with a 1.5D gap, not counting the best
+#   long:  the highest total with every gap at least 10D
+# If a test is unsteady, it is rerun up to t = 1200. If that is unsteady too, the next layout that fits
+# is used instead. If none is left, or it is the best layout, study stops and says so.
+
+const LONG_GAP = 10.0
+error_file(runs_dir) = joinpath(runs_dir, "study_n3_U$(MAIN_USTAR)", "error_size.csv")
+
+# the measured error size, or nothing if it has not been measured
+function read_error(runs_dir, fine_grid)
+    file = error_file(runs_dir)
+    isfile(file) || return nothing
+    kept = Dict(split(line, ',')[1] => last(split(line, ',')) for line in eachline(file))
+    parse(Int, kept["fine_grid"]) == fine_grid || error("the saved error size used a grid of $(kept["fine_grid"]), not $fine_grid")
+    return parse(Float64, kept["error_size"])
+end
+
+# the settings for one test, first with the layout's own time limit, then with the longer one
+test_options(now, kind, r) = [tmax == 600 ? now.setups[kind] : (; now.setups[kind]..., tmax) for tmax in unique((r.tmax, LONG))]
+
+# total power in one test (:steady), the settings still to run (:run), or :failed
+function look_at_test(now, kind, r, tried)
+    for options in test_options(now, kind, r)
+        found = get(now.rechecks[(kind, get(options, :tmax, 600))], r.gaps, nothing)
+        if found === nothing
+            return (options, r.gaps) in tried ? (:failed, nothing) : (:run, options)
+        end
+        found.steady && return (:steady, found.total)
+    end
+    return (:failed, nothing)
+end
+
+# Picks the three layouts. Gives back the runs still needed, a reason to stop, or the finished tests
+function error_tests(s, now, tried)
+    ranked = strongest_first(now.steady)
+    fits = (best = ranked[1:min(1, end)], close = filter(r -> 1.5 in r.gaps, ranked), long = filter(r -> all(>=(LONG_GAP), r.gaps), ranked))
+    chosen, skipped, needed = NamedTuple[], NamedTuple[], Dict{NamedTuple,Vector{Vector{Float64}}}()
+    for role in keys(fits)
+        used = [[now.best.gaps]; [c.r.gaps for c in chosen]]     # whole layouts, so none is used twice
+        picked = false
+        for r in fits[role]
+            role != :best && r.gaps in used && continue
+            tests = Dict(kind => look_at_test(now, kind, r, tried) for kind in keys(now.setups))
+            if any(t -> t[1] == :failed, values(tests))
+                push!(skipped, (; role, r))
+                continue
+            end
+            for (answer, options) in values(tests)
+                answer == :run && push!(get!(needed, options, Vector{Float64}[]), r.gaps)
+            end
+            push!(chosen, (; role, r, tests))
+            picked = true
+            break
+        end
+        if !picked
+            names = isempty(skipped) ? "" : ". Unsteady or failed in a test: " * join(unique(label(x.r.gaps) for x in skipped), "; ")
+            what = (best = "the best layout is not steady in every test", close = "no other steady layout with a 1.5D gap is left",
+                    long = "no steady layout with every gap at least $(LONG_GAP)D is left")[role]
+            return (; stop = "the error size could not be measured, because " * what * names, needed, chosen, skipped)
+        end
+    end
+    return (; stop = nothing, needed, chosen, skipped)
+end
+
+# Works out the error size with D.M.'s layout_error and saves it with everything it came from
+function save_error(s, now, tests)
+    file = error_file(s.runs_dir)
+    mkpath(dirname(file))
+    ispath(file) && error("$file already exists")
+    percents = Float64[]
+    lines = ["test,gaps,normal,half_step,finer_grid,tank_32D,percent"]
+    for c in tests.chosen
+        half, fine, tall = (c.tests[kind][2] for kind in (:half, :fine, :tall))
+        push!(percents, layout_error(c.r.total, half, fine, tall, now.best.total))
+        push!(lines, join((c.role, label(c.r.gaps), c.r.total, half, fine, tall, last(percents)), ","))
+    end
+    for x in tests.skipped; push!(lines, "skipped $(x.role) layout: unsteady or failed in a test,$(label(x.r.gaps)),,,,,"); end
+    push!(lines, "fine_grid,,,,,,$(s.fine_grid)", "error_size,,,,,,$(maximum(percents))")
+    write(file, join(lines, "\n") * "\n")
+    println("\nError size: ", round(maximum(percents), sigdigits=4), "%   (saved in ", file, ")")
+end
+
 # ---------- deciding what to run next ----------
 
-# The next batch of runs, or a reason to stop. `tried` holds what this call has already started, so a
+# Layouts one 0.25D step from the best few (after a map) and from the best even layout. The same-length
+# even layout can have odd gaps like 4.375, so it is never a center. That keeps every step on the 0.25D grid
+function near_the_best(s, now, tried)
+    near = Vector{Float64}[]
+    s.n == 2 && return near                     # its map already has 0.25D steps
+    centers = filter(r -> all(x -> isinteger(4x), r.gaps), now.steady)
+    even = highest(filter(r -> is_even(r.gaps), centers))
+    if !((:search, :optimize) in tried)
+        for r in first(strongest_first(centers), FEW), move in all_layouts(s.n - 1, -0.25:0.25:0.25)
+            push!(near, r.gaps .+ move)
+        end
+    end
+    even === nothing || push!(near, even.gaps .- 0.25, even.gaps .+ 0.25)
+    return filter(g -> all(1.5 .<= g .<= s.gap_max), near)
+end
+
+# The next batch of runs (or a list of batches to run side by side), or a reason to stop. `tried` holds what this call has already started, so a
 # layout that crashes is not started again and again.
 function next_batch(s, now, tried)
     n, steps = s.n, 1.5:0.5:s.gap_max
@@ -260,7 +367,7 @@ function next_batch(s, now, tried)
     on_map = count(g -> all(x -> isinteger((x - 1.5)/step), g), keys(now.normal))
     if !((:search, :map) in tried) && !((:search, :optimize) in tried)
         if size_of_map - on_map > s.max_runs
-            s.error_size === nothing && return "the optimizer needs error_size. Measure it with 3 harvesters first"
+            s.error_size === nothing && return "the optimizer needs error_size. Run study(3) first, which measures it"
             return batch("optimizer", Vector{Float64}[]; mode="optimize")
         end
         todo = new(all_layouts(n - 1, 1.5:step:s.gap_max), now.normal)
@@ -269,34 +376,34 @@ function next_batch(s, now, tried)
     isempty(now.steady) && isempty(now.normal) && return "no layout has finished"
     s.ustar == MAIN_USTAR || return "U* is not $MAIN_USTAR, so unsteady layouts are not rerun and there is no verdict"
 
+    unwritten = missing_rules()
+    small_steps = near_the_best(s, now, tried)
+    if n == 3 && s.error_size === nothing && isempty(unwritten) && !isempty(now.steady)
+        # 3a. the error size comes before the reruns, because the cutoff needs it
+        todo = new(small_steps, now.normal)
+        isempty(todo) || return batch("0.25D steps around the best", todo)
+        tests = error_tests(s, now, tried)
+        tests.stop === nothing || return tests.stop
+        isempty(tests.needed) || return [batch("error size: " * join(("$k=$v" for (k, v) in pairs(options)), " "), layouts; options) for (options, layouts) in tests.needed]
+        save_error(s, now, tests)
+        return :look_again
+    end
+
     # 3. longer reruns of unsteady layouts
     long = (; tmax=LONG)
     unsteady = new([g for (g, r) in now.normal if !r.steady], now.long; options=long)
     if !isempty(unsteady) && now.n_unsteady <= RERUN_ALL_LIMIT
         return batch("longer reruns of every unsteady layout", unsteady; options=long)
     end
-    unwritten = missing_rules()
     can_compare = s.error_size !== nothing && isempty(unwritten)
     if !isempty(unsteady) && can_compare
         todo = filter(g -> !isempty(reasons(s, now, g; tmax=600)), unsteady)
         isempty(todo) || return batch("longer reruns of unsteady layouts that matter", todo; options=long)
     end
 
-    # 4. 0.25D steps around the best few after a map, and around the best even layout. The same-length
-    # even layout can have odd gaps like 4.375, so it is never a center. That keeps every step on the 0.25D grid
-    if n > 2
-        near = Vector{Float64}[]
-        centers = filter(r -> all(x -> isinteger(4x), r.gaps), now.steady)
-        even = highest(filter(r -> is_even(r.gaps), centers))
-        if !((:search, :optimize) in tried)
-            for r in first(sort(centers; by = r -> -r.total), FEW), move in all_layouts(n - 1, -0.25:0.25:0.25)
-                push!(near, r.gaps .+ move)
-            end
-        end
-        even === nothing || push!(near, even.gaps .- 0.25, even.gaps .+ 0.25)
-        todo = new(filter(g -> all(1.5 .<= g .<= s.gap_max), near), now.normal)
-        isempty(todo) || return batch("0.25D steps around the best", todo)
-    end
+    # 4. 0.25D steps around the best few after a map, and around the best even layout
+    todo = new(small_steps, now.normal)
+    isempty(todo) || return batch("0.25D steps around the best", todo)
 
     # 5. the even layout with the same total length as the best irregular one
     if now.same_length !== nothing
@@ -305,18 +412,20 @@ function next_batch(s, now, tried)
     end
 
     # everything after this needs the error size and D.M.'s rules
-    s.error_size === nothing && return "there is no error_size, so there are no rechecks and no verdict"
+    s.error_size === nothing && return "there is no error_size, so there are no rechecks and no verdict. Run study(3) first, which measures it"
     isempty(unwritten) || return "these rules in study_rules.jl are not written yet: " * join(unwritten, ", ")
     now.best === nothing && return "no layout is steady"
 
     # 6. rechecks on the finer grid and in the 32D tank, then the half step for the best layout
     chosen = recheck_list(s, now).chosen
+    side_by_side = NamedTuple[]
     for (name, kind, rows) in (("recheck: finer grid", :fine, [chosen; now.best]), ("recheck: 32D tank", :tall, [chosen; now.best]),
                                ("recheck: half step", :half, [now.best])), tmax in (600, LONG)
         options = tmax == 600 ? now.setups[kind] : (; now.setups[kind]..., tmax)
         todo = new([r.gaps for r in rows if r.tmax == tmax], now.rechecks[(kind, tmax)]; options)
-        isempty(todo) || return batch(name, todo; options)
+        isempty(todo) || push!(side_by_side, batch(name, todo; options))
     end
+    isempty(side_by_side) || return side_by_side
     return nothing                                             # everything is finished
 end
 
@@ -325,19 +434,34 @@ end
 # true if a sweep is already going in another terminal
 sweep_running() = success(pipeline(`pgrep -f run_sweep.jl`; stdout=devnull))
 
-function start(s, batch)
+# Start several batches side by side, sharing the workers. One at a time if there are too few workers.
+# Gives back the layouts that crashed in each batch
+function start_all(s, batches)
+    share = [isempty(b.layouts) ? s.workers : min(s.workers, length(b.layouts)) for b in batches]
+    while sum(share) > s.workers && maximum(share) > 1
+        share[argmax(share)] -= 1
+    end
+    asyncmap((b, w) -> start(s, b, w), batches, share; ntasks = sum(share) > s.workers ? 1 : length(batches))
+end
+
+function start(s, batch, n_workers)
     what = batch.mode == "layouts" ? [join(label.(batch.layouts), "; ")] : batch.mode == "regular" ? ["0.5"] :
            batch.mode == "map" ? [s.n == 2 ? "0.25" : "0.5"] : [string(s.error_size)]
     options = ["$k=$v" for (k, v) in pairs((; batch.options..., gap_max=s.gap_max))]
-    workers = s.workers > 1 ? `-p $(s.workers)` : ``
+    workers = n_workers > 1 ? `-p $n_workers` : ``
     command = `$(Base.julia_cmd()) $workers --project=$(@__DIR__) $(joinpath(@__DIR__, "run_sweep.jl")) $(batch.mode) $(s.ustar) $(s.n) $what $options`
     println("\n=== ", batch.name, isempty(batch.layouts) ? "" : ": $(length(batch.layouts)) new runs", " (", Dates.format(now(), "e HH:MM"), ") ===")
     # each worker prints a few lines per run. Those are left out, because everything is saved in files
+    crashed = String[]
     open(addenv(command, "RUNS_DIR" => s.runs_dir)) do io
         for line in eachline(io)
-            startswith(lstrip(line), "From worker") || println(line)
+            startswith(lstrip(line), "From worker") && continue
+            println(line)
+            found = match(r"^FAILED ([\d. ]+): ", line)       # run_sweep.jl prints this for each crash
+            found === nothing || push!(crashed, found[1])
         end
     end
+    return unique(crashed)
 end
 
 # ---------- the report ----------
@@ -410,6 +534,16 @@ function report(s, now, r)
         end
     end
 
+    if s.n == 3 && isfile(error_file(s.runs_dir)) && s.ustar == MAIN_USTAR
+        println(io, "\n## How the error size was measured\n\n| Test layout | Gaps (D) | Normal | Half step | Finer grid | 32D tank | Error size |\n|---|---|---|---|---|---|---|")
+        for line in Iterators.drop(eachline(error_file(s.runs_dir)), 1)
+            c = split(line, ',')
+            c[1] in ("fine_grid", "error_size") && continue
+            short(x) = isempty(x) ? "" : show4(parse(Float64, x))
+            println(io, "| ", c[1], " | ", c[2], " | ", join(short.(c[3:6]), " | "), " | ", isempty(c[7]) ? "" : short(c[7]) * "%", " |")
+        end
+    end
+
     println(io, "\n## Warnings\n")
     warned = false
     for (name, x) in (("irregular", r.best_irregular), ("even", r.best_even)), (limit, word) in ((s.gap_max, "largest"), (1.5, "smallest"))
@@ -452,7 +586,8 @@ end
 
 Find the best layout for n harvesters, running whatever is not finished yet, and save a report in
 runs/study_n<n>_U<ustar>/. `gap_max` limits each gap, not the whole row. `error_size` is a percent of
-the best total. Without it there is no verdict. `preview=true` shows the plan and starts nothing.
+the best total. Leave it out to use the measured one: study(3) measures and saves it, and the other rows
+read it. Without one there is no verdict. `preview=true` shows the plan and starts nothing.
 `workers` is how many runs go at once, and `fine_grid` is the grid size for the rechecks.
 """
 function study(n; ustar=4.752, gap_min=1.5, gap_max=12.0, error_size=nothing, max_runs=500, preview=false,
@@ -461,8 +596,10 @@ function study(n; ustar=4.752, gap_min=1.5, gap_max=12.0, error_size=nothing, ma
     gap_min == 1.5 || error("only gap_min=1.5 works for now, because run_sweep.jl always starts at 1.5")
     gap_max > gap_min || error("gap_max must be bigger than gap_min")
     error_size === nothing || error_size > 0 || error("error_size is a percent and must be above 0")
+    measured() = error_size === nothing ? read_error(runs_dir, fine_grid) : error_size
     if preview
-        plan = make_plan(n, ustar; gap_max, max_runs, runs_dir)
+        error_size = measured()
+        plan = make_plan(n, ustar; gap_max, max_runs, error_size, runs_dir)
         print_plan(n, ustar, plan; error_size, max_runs)
         return plan
     end
@@ -472,14 +609,23 @@ function study(n; ustar=4.752, gap_min=1.5, gap_max=12.0, error_size=nothing, ma
     tried = Set{Any}()
     failed = String[]
     while true
+        s = (; s..., error_size = measured())
         now = look(s)
-        batch = next_batch(s, now, tried)
-        batch isa NamedTuple || return finish(s, now, batch, failed)
-        start(s, batch)
-        batch.mode in ("map", "optimize") && push!(tried, (:search, Symbol(batch.mode)))
-        for g in batch.layouts; push!(tried, (batch.options, g)); end
-        done = read_sweep(n, ustar; runs_dir, batch.options...)
-        append!(failed, [label(g) * " (" * batch.name * ")" for g in batch.layouts if !haskey(done, g)])
+        next = next_batch(s, now, tried)
+        next === :look_again && continue
+        next isa Union{Nothing,String} && return finish(s, now, next, failed)
+        batches = next isa NamedTuple ? [next] : next
+        crashes = start_all(s, batches)
+        for (batch, crashed) in zip(batches, crashes)
+            batch.mode in ("map", "optimize") && push!(tried, (:search, Symbol(batch.mode)))
+            for g in batch.layouts; push!(tried, (batch.options, g)); end
+            done = read_sweep(n, ustar; runs_dir, batch.options...)
+            lost = [label(g) for g in batch.layouts if !haskey(done, g)]
+            if batch.mode == "optimize"     # study doesn't know the optimizer's list, so use what the sweep printed
+                lost = filter(g -> !any(startswith(g * " ("), failed), crashed)
+            end
+            append!(failed, [g * " (" * batch.name * ")" for g in lost])
+        end
     end
 end
 # end AI-written

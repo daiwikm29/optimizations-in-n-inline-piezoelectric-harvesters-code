@@ -18,3 +18,7 @@ records/
 .vscode/
 Thumbs.db
 desktop.ini
+# The important runs for the results. Also kept outside git, so back this up too
+final_runs/
+# The scan of 3 harvesters at U* 4, 5, 6, 7 and 8
+speed_scan/
