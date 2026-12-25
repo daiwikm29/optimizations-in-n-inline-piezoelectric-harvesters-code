@@ -175,7 +175,7 @@ I predict it will keep increasing, but it might not beat the layouts where the
 harvesters are close together. From pictures and simulations of the vortices
 coming off a harvester, the strongest forces seem to be right around it, and
 they get weaker farther downstream. So I think power will be highest at close
-gaps, drop at moderate gaps (about ___D to ___D), then rise again at large gaps
+gaps, drop at moderate gaps (about 4D to 8D), then rise again at large gaps
 as each harvester gets closer to working independently.
 
 **2. For each number of harvesters, will even or uneven gaps win?**
@@ -184,14 +184,11 @@ vortices and water pushing on it.
 
 **3. Will the best pattern stay the same as the row grows?**
 I think a similar pattern will show up, but not with exactly the same numbers.
-By "similar" I mean ___.
+By "similar" I mean maybe the gaps follow some curve with the same shape but based on the number harvesters the cruve might be in a different case, this is easy to test for regular spacings because we can simply plot a graph with the number of harvesters being the horizontal axis and the vertical axis being the optimal spacing and see if it follows a trend.
 
 **4. Which position in the row will make the most power?**
 I think the last one will, because it has the forces from all the previous
 harvesters hitting it.
 
 **5. Which will change the results most: time step, grid or tank?**
-I think the grid will, because it determines the accuracy the most. The tank
-made a difference in [the front harvester?], but if every harvester is in the
-same conditions, I don't think it will change how the layouts compare. Halving
-the time step has barely changed anything so far, so I don't expect much there.
+I think the grid will, because it determines the accuracy the most.

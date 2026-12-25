@@ -2,6 +2,18 @@
 # Tests study.jl with the made-up runs in fake_row.jl, in temporary folders. No real simulations.
 # Run from the repo root:  julia +1.11.9 --project=sim sim/test_study.jl
 using Test
+# Stand-in rules, just to test the machinery. These are NOT D.M.'s rules. His are in study_rules.jl
+const STAND_IN = joinpath(mktempdir(), "rules.jl")
+write(STAND_IN, """
+cutoff(best_total, error_size) = 0.9best_total
+row_totals(windows) = sum(windows)
+might_win(totals, cut) = totals[end] >= cut
+still_rising(totals) = totals[end] > 2totals[1]
+layout_error(normal, half, fine, tall, best_total) = 7.0
+verdict(a, b, best_total, error_size) = a.fine === nothing ? :no_verdict : a.normal > b.normal ? :a_wins : :b_wins
+""")
+ENV["RULES_FILE"] = STAND_IN
+ENV["ROW_FILE"] = joinpath(@__DIR__, "fake_row.jl")
 include("study.jl")
 
 function fake_sweep(dir, args...)
@@ -11,6 +23,8 @@ end
 quiet(f) = redirect_stdout(f, devnull)
 stage(plan, name) = only(s for s in plan.stages if s.name == name)
 header = "gaps,total_power,steady,seconds,finished,power,amplitude,frequency"
+
+@testset "study" begin   # one group, so a failure in one part does not hide the others
 
 @testset "reading results" begin
     mktempdir() do dir
@@ -22,7 +36,7 @@ header = "gaps,total_power,steady,seconds,finished,power,amplitude,frequency"
         for options in setups
             r = read_sweep(3, 4.752; runs_dir=dir, options...)
             @test Set(keys(r)) == Set([[2.0, 3.0], [3.5, 4.0]])
-            @test r[[2.0, 3.0]].steady && !r[[3.5, 4.0]].steady
+            @test r[[2.0, 3.0]].steady && r[[3.5, 4.0]].steady == haskey(options, :tmax)   # steady only by 1200
             @test sum(r[[2.0, 3.0]].power) ≈ r[[2.0, 3.0]].total
         end
         @test isempty(read_sweep(4, 4.752; runs_dir=dir))             # nothing there yet
@@ -50,7 +64,6 @@ end
         @test stage(small, "optimizer: first grid").runs == 121 - 11
         @test quiet(() -> study(2; preview=true, max_runs=5, runs_dir=dir)).method == "optimizer"
         @test isempty(readdir(dir))                                   # the preview made nothing
-        @test_throws ErrorException study(3; runs_dir=dir)            # it can't start runs yet
         @test_throws ErrorException study(9; preview=true, runs_dir=dir)
     end
     mktempdir() do dir
@@ -62,5 +75,93 @@ end
         @test stage(p, "even layouts").runs == 21
         @test stage(p, "map of every layout").runs == 460
     end
+end
+
+fake_study(dir, n; kwargs...) = quiet(() -> study(n; workers=1, check_running=false, runs_dir=dir, kwargs...))
+rows(dir, name) = [split(line, ',')[1] for line in Iterators.drop(eachline(joinpath(dir, name, "summary.csv")), 1)]
+
+@testset "2 harvesters, no error size" begin
+    mktempdir() do dir
+        r = fake_study(dir, 2)
+        @test !r.finished && contains(r.stopped, "no error_size")
+        @test length(rows(dir, "rise_sweep_n2_U4.752")) == 42                # 43 gaps, minus the pretend crash
+        @test rows(dir, "rise_sweep_n2_U4.752_tmax1200") == ["3.5"]          # the only unsteady one was rerun
+        @test r.best_even.gaps == [4.5] && isempty(r.unsteady)
+        @test length(r.failed) == 1 && contains(only(r.failed), "5.5")
+        @test contains(read(r.file, String), "NOT FINISHED")
+    end
+end
+
+@testset "3 harvesters, everything" begin
+    mktempdir() do dir
+        r = fake_study(dir, 3; error_size=5.0)
+        main = rows(dir, "rise_sweep_n3_U4.752")
+        @test allunique(main)                                                # nothing was run twice
+        @test r.finished && r.error_size == 7.0                              # the bigger error size is used
+        @test r.best_even.gaps == [4.5, 4.5]                                 # never the unsteady 99.0
+        @test !is_even(r.best_irregular.gaps) && r.best_irregular.steady
+        @test sum(r.same_length_even.gaps) ≈ sum(r.best_irregular.gaps)
+        @test "4.25 4.75" in main                                            # 0.25D steps around the best
+        odd = filter(g -> !all(x -> isinteger(4x), numbers(g)), main)        # only the same-length even layout
+        @test all(g -> is_even(numbers(g)), odd) && length(odd) <= 2         # may be off the 0.25D grid
+
+        # more than 10 were unsteady, so only the ones that matter were rerun
+        long = rows(dir, "rise_sweep_n3_U4.752_tmax1200")
+        @test "3.5 4.5" in long                                              # might win
+        @test "3.5 9.5" in long                                              # still rising
+        @test !("3.5 11.0" in long)                                          # tiny and flat: left out
+        @test [3.5, 11.0] in [u.gaps for u in r.unsteady]                    # but listed
+        # 2.5 3.5 stays unsteady and might win, so it blocks both verdicts and is named
+        @test r.irregular_vs_best_even.answer == r.irregular_vs_same_length.answer == :no_verdict
+        @test contains(r.irregular_vs_best_even.why, "2.5 3.5")
+
+        @test length(r.rechecked) == 5 && !isempty(r.not_rechecked)
+        @test all(x -> x in r.rechecked, (r.best_irregular, r.best_even, r.same_length_even))
+        checked(end_of_name) = sort(unique(rows(dir, "rise_sweep_n3_U4.752" * end_of_name)))
+        @test issubset([label(x.gaps) for x in r.rechecked if x.tmax == 600], checked("_D32"))
+        @test checked("_D32") == checked("_height32D")
+        @test checked("_dt0.5") == ["4.5 4.5"]
+
+        # starting again runs nothing that is finished, and gives the same answer
+        again = fake_study(dir, 3; error_size=5.0)
+        @test rows(dir, "rise_sweep_n3_U4.752") == main
+        @test again.best_irregular.gaps == r.best_irregular.gaps && again.finished
+    end
+end
+
+@testset "a verdict, and 4 harvesters" begin
+    withenv("FAKE_STEADY" => "1") do
+        mktempdir() do dir
+            r = fake_study(dir, 3; error_size=5.0, gap_max=5.0)
+            @test r.irregular_vs_best_even.answer == :b_wins                 # 4.5 4.5 is the top of the hill
+            @test r.irregular_vs_same_length.answer in (:a_wins, :b_wins)
+            @test contains(read(r.file, String), "even wins")
+        end
+        mktempdir() do dir
+            r = fake_study(dir, 4)                                           # the optimizer needs an error size
+            @test !r.finished && contains(r.stopped, "optimizer needs error_size")
+            r = fake_study(dir, 4; error_size=1.0)
+            @test r.finished && allunique(rows(dir, "rise_sweep_n4_U4.752"))
+            @test contains(read(r.file, String), "Best found irregular")
+            @test sum(r.same_length_even.gaps) ≈ sum(r.best_irregular.gaps) atol=0.001
+            @test_throws ErrorException fake_study(dir, 6; error_size=1.0)   # needs the 5-harvester results
+        end
+        mktempdir() do dir
+            r = fake_study(dir, 3; ustar=6.0, error_size=5.0, gap_max=5.0)
+            @test contains(r.stopped, "not 4.752") && r.irregular_vs_best_even.answer == :no_verdict
+        end
+    end
+end
+
+@testset "rules not written yet" begin
+    mktempdir() do dir
+        blank = joinpath(dir, "blank.jl")
+        write(blank, replace(read(STAND_IN, String), r"= .*" => "= nothing"))
+        code = """include("$(joinpath(@__DIR__, "study.jl"))"); study(2; error_size=5.0, workers=1, check_running=false, runs_dir="$dir")"""
+        out = read(addenv(`$(Base.julia_cmd()) --project=$(@__DIR__) -e $code`, "RULES_FILE" => blank), String)
+        @test contains(out, "not written yet: cutoff, row_totals, might_win, still_rising, layout_error, verdict")
+    end
+end
+
 end
 # end AI-written
