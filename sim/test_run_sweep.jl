@@ -15,6 +15,28 @@ fails(dir, args...) = try fake_sweep(dir, args...); false catch; true end
 gaps_in(dir, name) = readdlm(joinpath(dir, name, "summary.csv"), ',', String; skipstart=1)[:, 1]
 nrows(dir, name) = countlines(joinpath(dir, name, "summary.csv")) - 1
 
+@testset "a cut-off summary.csv stops the sweep" begin
+    row = "4.5 4.5,0.9925,true,412.3,2026-12-24T22:53:26.912,0.33 0.33 0.33,0.5 0.5 0.5,0.2 0.2 0.2"
+    head = "gaps,total_power,steady,seconds,finished,power,amplitude,frequency\n4.0 4.0,0.5,true,1.0,x,1 1 1,1 1 1,1 1 1\n"
+    # cut inside the gaps, the total, the word true, a later column and the last number, and just before the new line
+    results = asyncmap((2, 11, 17, 40, length(row) - 1, length(row)); ntasks=3) do cut
+        mktempdir() do dir
+            file = joinpath(mkpath(joinpath(dir, "rise_sweep_n3_U4.0")), "summary.csv")
+            write(file, head * row[1:cut])
+            stopped = fails(dir, "layouts", 4.0, 3, "2.0 2.0")
+            (stopped, read(file, String) == head * row[1:cut])   # and the file was left alone
+        end
+    end
+    for (stopped, untouched) in results; @test stopped; @test untouched; end
+    mktempdir() do dir                                           # a damaged line in the middle is caught too
+        file = joinpath(mkpath(joinpath(dir, "rise_sweep_n3_U4.0")), "summary.csv")
+        write(file, head * "4.5 4.5,0.92.0 2.0,0.8,true,1.0,x,1 1 1,1 1 1,1 1 1\n" * row * "\n")
+        @test fails(dir, "layouts", 4.0, 3, "2.0 2.0")
+        write(file, replace(head * row * "\n", "\n" => "\r\n"))   # whole lines with Windows line endings are fine
+        @test occursin("2 layouts already finished", fake_sweep(dir, "layouts", 4.0, 3, "2.0 2.0"))
+    end
+end
+
 @testset "unsteady and failed runs are never ranked" begin
     mktempdir() do dir
         # new runs: 3.5 has the biggest power but is unsteady, 5.5 crashes
@@ -107,6 +129,31 @@ end
             @test all(join(g, " ") in tried for g in ok)
         end
     end
+end
+
+@testset "4 harvesters: 1D map, or back to the 2D grid" begin
+    layouts = vec([[a, b, c] for a in 1.5:1.0:11.5, b in 1.5:1.0:11.5, c in 1.5:1.0:11.5])
+    # seven hills on the map. The one at 8.5 9.5 1.5 is unsteady with the most power, so it must never be used
+    tops = [[4.5, 4.5, 4.5], [1.5, 9.5, 9.5], [9.5, 1.5, 9.5], [9.5, 9.5, 9.5], [1.5, 1.5, 9.5], [9.5, 1.5, 1.5]]
+    power(g) = g == [8.5, 9.5, 1.5] ? 99.0 : 0.01 + maximum((0.95 - 0.02k) * exp(-sum(abs2, g .- t)) for (k, t) in enumerate(tops))
+    row(g) = join((join(g, " "), power(g), g != [8.5, 9.5, 1.5], 1.0, "x", "1 1 1 1", "1 1 1 1", "1 1 1 1"), ",")
+    on_2D(g) = all(x -> isinteger((x - 1.5)/2), g)
+    function start_from(rows)
+        mktempdir() do dir
+            file = joinpath(mkpath(joinpath(dir, "rise_sweep_n4_U4.0")), "summary.csv")
+            write(file, "gaps,total_power,steady,seconds,finished,power,amplitude,frequency\n" * join(row.(rows), "\n") * "\n")
+            out = withenv(() -> fake_sweep(dir, "optimize", 4.0, 4, 1.0), "FAKE_STEADY" => "1")
+            hills = eval(Meta.parse(split(only(filter(startswith("Other good hills"), split(out, '\n'))), ": ")[2]))
+            return out, hills, nrows(dir, "rise_sweep_n4_U4.0") - length(rows)
+        end
+    end
+    full, partial = asyncmap(start_from, (layouts, filter(g -> on_2D(g) || g[3] < 6, layouts)))
+    @test occursin("1D map is finished (0 missing)", full[1])
+    @test length(full[2]) == 5 && !any(h -> maximum(abs.(h .- [8.5, 9.5, 1.5])) < 0.1, full[2])
+    @test 0 < full[3] < 200                                    # only small moves were new. The map was reused
+    @test occursin("1D map is not finished", partial[1])
+    @test length(partial[2]) == 3                              # the 2D plan is unchanged
+    println("extra runs: ", full[3], " after the full map, ", partial[3], " after the 2D grid")
 end
 
 @testset "options and separate folders" begin

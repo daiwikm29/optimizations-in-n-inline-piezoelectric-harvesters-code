@@ -93,6 +93,17 @@ rank_score(total, steady) = steady && isfinite(total) ? total : -Inf
 
 # read a summary.csv into gaps => (total power, steady or not)
 function load_summary(path)
+    # Claude Code, 2026-12-25: a line cut off by a crash must not count as a finished layout
+    text = read(path, String)
+    lines = split(chomp(text), '\n')
+    for (i, line) in enumerate(lines)
+        c = split(rstrip(line, '\r'), ',')
+        whole = length(c) == 8 && (i < length(lines) || endswith(text, '\n'))
+        i == 1 || (whole = whole && !isempty(strip(c[1])) && tryparse(Float64, c[2]) !== nothing && strip(c[3]) in ("true", "false"))
+        whole || error("line $i of $path is incomplete, probably because a run was stopped while saving. " *
+                       "Nothing was started. Make a copy of the file, then fix or remove that line. " *
+                       "The layout's own results may still be in the layouts folder")
+    end
     rows = readdlm(path, ',', String; skipstart=1)
     return Dict(rows[i, 1] => (total = parse(Float64, rows[i, 2]), steady = strip(rows[i, 3]) == "true")
                 for i in 1:size(rows, 1))
@@ -145,14 +156,24 @@ elseif mode == "layouts"
     run_many(unique(chosen))
 else
     # First grid (D.M.'s plan, 2026-12-24). A 1D grid is too many runs for 4 or more harvesters.
-    # 4 harvesters: gaps 1.5, 3.5, 5.5, 7.5, 9.5, 11.5 (216 runs), then small moves of 1, 0.5, 0.25
+    # 4 harvesters: gaps 1.5, 3.5, 5.5, 7.5, 9.5, 11.5 (216 runs), then small moves of 1, 0.5, 0.25.
+    # D.M., 2026-12-25: if the 1D map (gaps 1.5, 2.5 ... 11.5, 1331 runs) is finished, start from that
+    # instead, with small moves of 0.5 and 0.25 around the best five regions
     # 5 harvesters: gaps 2, 5, 8, 11 (256 runs), then small moves of 1, 0.5, 0.25
     # 6 or more: even that is too many, so start from every even layout, plus the best layouts of
     # the row one shorter with one gap added at the back or front (run the shorter row first)
-    first, big, first_step = nothing, 1.0, 0.5
+    first, big, first_step, starts = nothing, 1.0, 0.5, 3
     if n == 4
-        big, first_step = 2.0, 1.0
-        first = all_layouts(n - 1, LO:big:HI)
+        map_1D = all_layouts(n - 1, LO:1.0:HI)
+        missing_1D = count(g -> !haskey(done, key(g)), map_1D)
+        if missing_1D <= length(map_1D) ÷ 100              # up to 1% may have crashed. Those are tried once more
+            first, big, first_step, starts = map_1D, 1.0, 0.5, 5
+            println("The 1D map is finished (", missing_1D, " missing), so refining its best five regions")
+        else
+            big, first_step = 2.0, 1.0
+            first = all_layouts(n - 1, LO:big:HI)
+            println("The 1D map is not finished (", missing_1D, " missing), so starting from the 2D grid")
+        end
     elseif n == 5
         big, first_step = 3.0, 1.0
         first = all_layouts(n - 1, 2.0:big:HI)
@@ -168,7 +189,7 @@ else
             push!(first, [old; g], [g; old])
         end
     end
-    r = optimize_gaps(run_many, n - 1; lo=LO, hi=HI, error_size=extra, first_layouts=first, big, first_step)
+    r = optimize_gaps(run_many, n - 1; lo=LO, hi=HI, error_size=extra, first_layouts=first, big, first_step, starts)
     if isfinite(r.score)
         println("\nBest steady layout found: ", r.best, "   total ", r.score, "   layouts run: ", length(r.tried))
         println("Other good hills: ", r.hills)
