@@ -192,3 +192,7 @@ harvesters hitting it.
 
 **5. Which will change the results most: time step, grid or tank?**
 I think the grid will, because it determines the accuracy the most.
+
+12/25/26 Merry Chrismtas
+
+I am aiming to merge the compute of both my Mac and my Windows PC to achieve higher compute. I have tested run sweep on the windows PC and they must both be in 0.1% aggrement in order to continue.
