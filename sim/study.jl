@@ -17,12 +17,25 @@ include(get(ENV, "RULES_FILE", "study_rules.jl"))
 
 const RUNS = normpath(joinpath(@__DIR__, "..", "final_runs"))
 
+# ---------- D.M.'s settings (Claude Code, 2026-12-25) ----------
+# nothing means not decided yet. study stops before starting any run that needs a missing one.
+const MAIN_TANK  = 56          # D.M., 2026-12-25: tank height for every main run, in diameters
+# AI-written (Codex, 2026-12-25); reviewed by D.M. on YYYY-MM-DD
+const CHECK_TANK = 112         # the taller tank for the tank test and the tank rechecks, in diameters
+const REGIONS    = 8           # optimizer: how many of the best regions to refine
+# end AI-written
+const MOVE_LIMIT = nothing     # optimizer: move to a neighbor only if it gains more than this percent. Never decides a winner
+# Runs, error sizes and reports for each tank height are kept apart, in folders ending in _height56D
+# and so on. Only 16D has no ending.
+height_ending(tank) = tank == 16 ? "" : "_height$(tank)D"
+study_folder(runs_dir, n, ustar, tank) = joinpath(runs_dir, "study_n$(n)_U$(ustar)$(height_ending(tank))")
+
 # ---------- reading finished results ----------
 
 # the folder run_sweep.jl uses for these settings (the names must match the ones it makes)
 function sweep_folder(n, ustar; grid=16, dt=1.0, tank=16, tmax=600, runs_dir=RUNS)
     suffix = (grid == 16 ? "" : "_D$grid") * (dt == 1 ? "" : "_dt$(float(dt))") *
-             (tank == 16 ? "" : "_height$(tank)D") * (tmax == 600 ? "" : "_tmax$tmax")
+             height_ending(tank) * (tmax == 600 ? "" : "_tmax$tmax")
     return joinpath(runs_dir, "rise_sweep_n$(n)_U$(float(ustar))$suffix")
 end
 
@@ -67,8 +80,8 @@ end
 # Speeds measured on D.M.'s Mac on 2026-12-24 with 10 runs at once. Estimates only, never results.
 const STEP_COST = Dict(2 => 1.61, 3 => 2.03, 4 => 2.34, 5 => 2.79, 6 => 3.82, 7 => 5.59, 8 => 7.64)
 const FAST, SLOW = 350, 600                     # a quick run settles near t = 350, a slow one stops at 600
-const GRID_COST, TANK_COST, STEP_HALF_COST = 10, 2, 2          # times a normal run
-const SMALL_MOVES = Dict(2 => 10, 3 => 40, 4 => 85, 5 => 145, 6 => 195, 7 => 260, 8 => 360)   # from tests on made-up problems
+const GRID_COST, STEP_HALF_COST = 10, 2       # times a normal run. A taller tank costs about its height
+const SMALL_MOVES = Dict(2 => 10, 3 => 40, 4 => 85, 5 => 145, 6 => 195, 7 => 260, 8 => 360)   # with 3 regions, from tests on made-up problems
 
 # hours for some layouts, if every run lasts until time t. Ten runs at once finish about as fast as
 # 3.5 running alone would, so a batch smaller than that can't be faster than one run by itself
@@ -79,15 +92,17 @@ function hours(n, layouts, t)
 end
 
 "The stages study will go through, with the new runs and hours for each. Reads files only."
-function make_plan(n, ustar; gap_max=12.0, max_runs=500, error_size=nothing, runs_dir=RUNS)
-    done = read_sweep(n, ustar; runs_dir)
+function make_plan(n, ustar; gap_max=12.0, max_runs=500, error_size=nothing, runs_dir=RUNS,
+                   tank=MAIN_TANK, check_tank=CHECK_TANK, regions=REGIONS)
+    done = read_sweep(n, ustar; tank, runs_dir)
+    tank_cost = something(check_tank, 2tank)/tank        # guess double the height if it is not decided
     new(layouts) = [g for g in layouts if !haskey(done, g)]
     even = [fill(g, n - 1) for g in 1.5:0.5:gap_max]
     typical = fill((1.5 + gap_max)/2, n - 1)    # a middle-sized layout, for runs we can't name yet
     stages = NamedTuple[]
     # exact=false means the number of runs is a guess, because it depends on the results
     function stage!(name, layouts, exact; cost=1, fast=FAST, slow=SLOW)
-        push!(stages, (; name, runs = length(layouts), exact, fast = cost*hours(n, layouts, fast), slow = cost*hours(n, layouts, slow)))
+        push!(stages, (; name, runs = length(layouts), exact, fast = cost*tank/16*hours(n, layouts, fast), slow = cost*tank/16*hours(n, layouts, slow)))
     end
 
     step = n == 2 ? 0.25 : 0.5
@@ -110,11 +125,13 @@ function make_plan(n, ustar; gap_max=12.0, max_runs=500, error_size=nothing, run
         else
             stage!("optimizer: best shorter rows plus one gap", fill(typical, 66), false)
         end
-        others = count(g -> !(g in first) && !(g in even), keys(done))      # small moves already finished
-        stage!("optimizer: small moves", fill(typical, max(0, SMALL_MOVES[n] - others)), false)
+        on_1D_map(g) = n == 4 && all(x -> isinteger(x - 1.5), g)
+        others = count(g -> !(g in first) && !(g in even) && !on_1D_map(g), keys(done))      # small moves already finished
+        moves = round(Int, SMALL_MOVES[n] * something(regions, 3)/3)
+        stage!("optimizer: small moves", fill(typical, max(0, moves - others)), false)
     end
     if n == 3 && error_size === nothing
-        stage!("measure the error size (3 layouts, 3 tests)", fill(typical, 3), false; cost=GRID_COST + TANK_COST + STEP_HALF_COST)
+        stage!("measure the error size (3 layouts, 3 tests)", fill(typical, 3), false; cost=GRID_COST + tank_cost + STEP_HALF_COST)
         push!(stages, (; pop!(stages)..., runs=9))
     end
     unsteady = count(r -> !r.steady, values(done))
@@ -122,17 +139,20 @@ function make_plan(n, ustar; gap_max=12.0, max_runs=500, error_size=nothing, run
     n > 2 && stage!("even layout as long as the winner", [typical], false)
     n_check = n > 2 ? 5 : 2
     stage!("recheck: finer grid", fill(typical, n_check), false; cost=GRID_COST)
-    stage!("recheck: 32D tank", fill(typical, n_check), false; cost=TANK_COST)
+    stage!("recheck: taller tank", fill(typical, n_check), false; cost=tank_cost)
     stage!("recheck: half step", [typical], false; cost=STEP_HALF_COST)
     return (; method, n_left, n_done = length(done), unsteady, stages)
 end
 
-function print_plan(n, ustar, plan; error_size, max_runs)
+function print_plan(n, ustar, plan; error_size, max_runs, tank, check_tank, move_limit, regions)
     println("\nPLAN for ", n, " harvesters at U* = ", ustar, "   (nothing has been started)")
+    show_setting(x, unit) = x === nothing ? "NOT SET" : "$x$unit"
+    println("Main tank: ", tank, "D   taller tank for checks: ", show_setting(check_tank, "D"),
+            "   move limit: ", show_setting(move_limit, "%"), "   regions: ", show_setting(regions, ""))
     println("Finished so far: ", plan.n_done, " layouts, ", plan.unsteady, " of them not steady")
     println("Layouts left in a full map: ", plan.n_left, ", so study will use the ", plan.method, " (the limit is ", max_runs, ")\n")
     show_hours(h) = 0 < h < 0.05 ? "<0.1" : string(round(h, digits=1))
-    println(rpad("Stage", 44), lpad("New runs", 10), "   Hours, 10 runs at once")
+    println(rpad("Stage", 44), lpad("New runs", 10), "   Hours, 10 runs at once on the Mac")
     for s in plan.stages
         println(rpad(s.name, 44), lpad((s.exact ? "" : "~") * string(s.runs), 10), "   ",
                 s.fast == s.slow ? "about " * show_hours(s.fast) : show_hours(s.fast) * " to " * show_hours(s.slow))
@@ -166,7 +186,7 @@ missing_rules() = [name for (name, answer) in (
 # The last windows (at most 4) of an unsteady run, as row totals, from its saved files
 const WINDOWS_READ = Dict{String,Any}()
 function last_totals(s, gaps; tmax)
-    layouts = joinpath(sweep_folder(s.n, s.ustar; tmax, runs_dir=s.runs_dir), "layouts")
+    layouts = joinpath(sweep_folder(s.n, s.ustar; tmax, tank=s.tank, runs_dir=s.runs_dir), "layouts")
     found = isdir(layouts) ? filter(f -> contains(f, "_row-" * join(gaps, "-") * "_M"), readdir(layouts)) : String[]
     isempty(found) && error("no saved files for gaps $(label(gaps)) in $layouts")
     folder = joinpath(layouts, last(found))
@@ -187,7 +207,7 @@ end
 # Everything the files say right now. Called again after every batch of runs.
 function look(s)
     inside(d) = filter(p -> all(<=(s.gap_max), p.first), d)
-    read(; settings...) = inside(read_sweep(s.n, s.ustar; runs_dir=s.runs_dir, settings...))
+    read(; settings...) = inside(read_sweep(s.n, s.ustar; runs_dir=s.runs_dir, tank=s.tank, settings...))   # a tank in settings wins
     normal, long = read(), read(; tmax=LONG)
     # a steady normal run is used as it is. An unsteady one is replaced by its longer rerun, if there is one
     layouts = Dict(g => haskey(long, g) && !r.steady ? (; long[g]..., tmax=LONG) : (; r..., tmax=600) for (g, r) in normal)
@@ -198,7 +218,7 @@ function look(s)
     # rounded to 4 places for the file name. Row.jl then puts each harvester on the nearest grid cell
     same_length = irregular === nothing ? nothing : fill(round(sum(irregular.gaps)/(s.n - 1), digits=4), s.n - 1)
     # rechecks, each with the same time limit as the layout's normal result, then up to t = 1200 if unsteady
-    setups = (fine = (; grid=s.fine_grid), tall = (; tank=32), half = (; dt=0.5))
+    setups = (fine = (; grid=s.fine_grid), tall = (; tank=s.check_tank), half = (; dt=0.5))
     rechecks = Dict((kind, tmax) => read(; setups[kind]..., tmax) for kind in keys(setups) for tmax in (600, LONG))
     # total power in a recheck, or nothing if it is missing or still unsteady at t = 1200
     function recheck(kind, r)
@@ -249,7 +269,7 @@ end
 
 # ---------- measuring the error size ----------
 # D.M.'s rule: three different steady 3-harvester layouts, each run with the half step, the finer grid
-# and the 32D tank. layout_error turns each one into a percent, and the largest is the error size.
+# and the taller tank. layout_error turns each one into a percent, and the largest is the error size.
 #   best:  the highest total
 #   close: the highest total with a 1.5D gap, not counting the best
 #   long:  the highest total with every gap at least 10D
@@ -257,14 +277,16 @@ end
 # is used instead. If none is left, or it is the best layout, study stops and says so.
 
 const LONG_GAP = 10.0
-error_file(runs_dir) = joinpath(runs_dir, "study_n3_U$(MAIN_USTAR)", "error_size.csv")
+error_file(runs_dir, tank) = joinpath(study_folder(runs_dir, 3, MAIN_USTAR, tank), "error_size.csv")   # one for each main tank height
 
-# the measured error size, or nothing if it has not been measured
-function read_error(runs_dir, fine_grid)
-    file = error_file(runs_dir)
+# the error size measured at this tank height, or nothing if it has not been measured
+function read_error(runs_dir, fine_grid, tank, check_tank)
+    file = error_file(runs_dir, tank)
     isfile(file) || return nothing
     kept = Dict(split(line, ',')[1] => last(split(line, ',')) for line in eachline(file))
     parse(Int, kept["fine_grid"]) == fine_grid || error("the saved error size used a grid of $(kept["fine_grid"]), not $fine_grid")
+    used = parse(Int, get(kept, "check_tank", "32"))       # the first file, for 16D, was saved before this line existed
+    check_tank === nothing || used == check_tank || error("the saved error size used a $(used)D tank for its tank test, not $(check_tank)D")
     return parse(Float64, kept["error_size"])
 end
 
@@ -317,18 +339,18 @@ end
 
 # Works out the error size with D.M.'s layout_error and saves it with everything it came from
 function save_error(s, now, tests)
-    file = error_file(s.runs_dir)
+    file = error_file(s.runs_dir, s.tank)
     mkpath(dirname(file))
     ispath(file) && error("$file already exists")
     percents = Float64[]
-    lines = ["test,gaps,normal,half_step,finer_grid,tank_32D,percent"]
+    lines = ["test,gaps,normal,half_step,finer_grid,tank_$(s.check_tank)D,percent"]
     for c in tests.chosen
         half, fine, tall = (c.tests[kind][2] for kind in (:half, :fine, :tall))
         push!(percents, layout_error(c.r.total, half, fine, tall, now.best.total))
         push!(lines, join((c.role, label(c.r.gaps), c.r.total, half, fine, tall, last(percents)), ","))
     end
     for x in tests.skipped; push!(lines, "skipped $(x.role) layout: unsteady or failed in a test,$(label(x.r.gaps)),,,,,"); end
-    push!(lines, "fine_grid,,,,,,$(s.fine_grid)", "error_size,,,,,,$(maximum(percents))")
+    push!(lines, "fine_grid,,,,,,$(s.fine_grid)", "main_tank,,,,,,$(s.tank)", "check_tank,,,,,,$(s.check_tank)", "error_size,,,,,,$(maximum(percents))")
     write(file, join(lines, "\n") * "\n")
     println("\nError size: ", round(maximum(percents), sigdigits=4), "%   (saved in ", file, ")")
 end
@@ -370,7 +392,7 @@ function next_batch(s, now, tried)
     on_map = count(g -> all(x -> isinteger((x - 1.5)/step), g), keys(now.normal))
     if !((:search, :map) in tried) && !((:search, :optimize) in tried)
         if size_of_map - on_map > s.max_runs
-            s.error_size === nothing && return "the optimizer needs error_size. Run study(3) first, which measures it"
+            (s.move_limit === nothing || s.regions === nothing) && return "the optimizer needs MOVE_LIMIT and REGIONS. Set them at the top of study.jl"
             return batch("optimizer", Vector{Float64}[]; mode="optimize")
         end
         todo = new(all_layouts(n - 1, 1.5:step:s.gap_max), now.normal)
@@ -419,11 +441,11 @@ function next_batch(s, now, tried)
     isempty(unwritten) || return "these rules in study_rules.jl are not written yet: " * join(unwritten, ", ")
     now.best === nothing && return "no layout is steady"
 
-    # 6. rechecks on the finer grid and in the 32D tank, and the half step for the best layout.
+    # 6. rechecks on the finer grid and in the taller tank, and the half step for the best layout.
     # D.M.: an unsteady recheck is rerun up to t = 1200. If it is still unsteady, there is no verdict
     chosen = recheck_list(s, now).chosen
     side_by_side = NamedTuple[]
-    for (name, kind, rows) in (("recheck: finer grid", :fine, [chosen; now.best]), ("recheck: 32D tank", :tall, [chosen; now.best]),
+    for (name, kind, rows) in (("recheck: finer grid", :fine, [chosen; now.best]), ("recheck: $(s.check_tank)D tank", :tall, [chosen; now.best]),
                                ("recheck: half step", :half, [now.best]))
         needed = Dict{NamedTuple,Vector{Vector{Float64}}}()
         for r in unique(r -> r.gaps, rows)
@@ -455,8 +477,10 @@ end
 
 function start(s, batch, n_workers)
     what = batch.mode == "layouts" ? [join(label.(batch.layouts), "; ")] : batch.mode == "regular" ? ["0.5"] :
-           batch.mode == "map" ? [s.n == 2 ? "0.25" : "0.5"] : [string(s.error_size)]
-    options = ["$k=$v" for (k, v) in pairs((; batch.options..., gap_max=s.gap_max))]
+           batch.mode == "map" ? [s.n == 2 ? "0.25" : "0.5"] : [string(s.move_limit)]
+    settings = (; tank=s.tank, batch.options..., gap_max=s.gap_max)          # a tank in batch.options wins
+    batch.mode == "optimize" && (settings = (; settings..., regions=s.regions))
+    options = ["$k=$v" for (k, v) in pairs(settings)]
     workers = n_workers > 1 ? `-p $n_workers` : ``
     command = `$(Base.julia_cmd()) $workers --project=$(@__DIR__) $(joinpath(@__DIR__, "run_sweep.jl")) $(batch.mode) $(s.ustar) $(s.n) $what $options`
     println("\n=== ", batch.name, isempty(batch.layouts) ? "" : ": $(length(batch.layouts)) new runs", " (", Dates.format(now(), "e HH:MM"), ") ===")
@@ -504,7 +528,7 @@ function finish(s, now, stopped, failed)
                 irregular_vs_best_even = against_even, irregular_vs_same_length = against_same, error_size = now.error_here,
                 within_error = checked.close, rechecked = checked.chosen, not_rechecked = checked.left_out,
                 unsteady = [(; r.gaps, r.total, r.tmax, why = w) for (r, w) in zip(unsteady, why)], failed)
-    folder = mkpath(joinpath(s.runs_dir, "study_n$(s.n)_U$(s.ustar)"))
+    folder = mkpath(study_folder(s.runs_dir, s.n, s.ustar, s.tank))
     file = joinpath(folder, "report_" * Dates.format(Dates.now(), "yyyy-mm-dd_HHMMSS") * ".md")
     ispath(file) && error("$file already exists")
     write(file, report(s, now, result))
@@ -516,7 +540,7 @@ function report(s, now, r)
     io = IOBuffer()
     show4(x) = x === nothing ? "none" : string(round(x, sigdigits=4))
     found = s.n >= 4 ? "best found" : "best"
-    println(io, "# Study of ", s.n, " harvesters at U* = ", s.ustar, "\n")
+    println(io, "# Study of ", s.n, " harvesters at U* = ", s.ustar, ", ", s.tank, "D tank\n")
     println(io, "Made ", Dates.format(Dates.now(), "yyyy-mm-dd HH:MM"), " by sim/study.jl from saved runs. Gaps from 1.5D to ", s.gap_max, "D.\n")
     r.stopped === nothing || println(io, "**NOT FINISHED:** ", r.stopped, ".\n")
     println(io, "Layouts run: ", length(now.normal), ". Steady: ", length(now.steady), ". Not steady: ", length(r.unsteady), ". Failed: ", length(r.failed), ".\n")
@@ -543,11 +567,11 @@ function report(s, now, r)
         end
     end
 
-    if s.n == 3 && isfile(error_file(s.runs_dir)) && s.ustar == MAIN_USTAR
-        println(io, "\n## How the error size was measured\n\n| Test layout | Gaps (D) | Normal | Half step | Finer grid | 32D tank | Error size |\n|---|---|---|---|---|---|---|")
-        for line in Iterators.drop(eachline(error_file(s.runs_dir)), 1)
+    if s.n == 3 && isfile(error_file(s.runs_dir, s.tank)) && s.ustar == MAIN_USTAR
+        println(io, "\n## How the error size was measured\n\n| Test layout | Gaps (D) | Normal | Half step | Finer grid | $(s.check_tank)D tank | Error size |\n|---|---|---|---|---|---|---|")
+        for line in Iterators.drop(eachline(error_file(s.runs_dir, s.tank)), 1)
             c = split(line, ',')
-            c[1] in ("fine_grid", "error_size") && continue
+            c[1] in ("fine_grid", "main_tank", "check_tank", "error_size") && continue
             short(x) = isempty(x) ? "" : show4(parse(Float64, x))
             println(io, "| ", c[1], " | ", c[2], " | ", join(short.(c[3:6]), " | "), " | ", isempty(c[7]) ? "" : short(c[7]) * "%", " |")
         end
@@ -569,7 +593,7 @@ function report(s, now, r)
     warned || println(io, "None.")
 
     if !isempty(r.rechecked)
-        println(io, "\n## Rechecks\n\nTotal power. \"none\" means that run was missing, or still unsteady at t = $LONG.\n\n| Gaps (D) | Normal | Grid ", s.fine_grid, " | 32D tank | Half step |\n|---|---|---|---|---|")
+        println(io, "\n## Rechecks\n\nTotal power. \"none\" means that run was missing, or still unsteady at t = $LONG.\n\n| Gaps (D) | Normal | Grid ", s.fine_grid, " | ", s.check_tank, "D tank | Half step |\n|---|---|---|---|---|")
         for x in r.rechecked
             println(io, "| ", label(x.gaps), " | ", show4(x.total), " | ", show4(now.recheck(:fine, x)), " | ", show4(now.recheck(:tall, x)), " | ",
                     x.gaps == now.best.gaps ? show4(now.recheck(:half, x)) : "not needed", " |")
@@ -594,27 +618,36 @@ end
     study(n; ustar=4.752, gap_max=12.0, error_size=nothing, max_runs=500, preview=false)
 
 Find the best layout for n harvesters, running whatever is not finished yet, and save a report in
-final_runs/study_n<n>_U<ustar>/. `gap_max` limits each gap, not the whole row. `error_size` is a percent of
+final_runs/study_n<n>_U<ustar>_height<tank>D/. `gap_max` limits each gap, not the whole row. `error_size` is a percent of
 the best total. Leave it out to use the measured one: study(3) measures and saves it, and the other rows
 read it. Without one there is no verdict. `preview=true` shows the plan and starts nothing.
 `workers` is how many runs go at once, and `fine_grid` is the grid size for the rechecks.
+`tank`, `check_tank`, `move_limit` and `regions` normally come from the settings at the top of this file.
 """
 function study(n; ustar=4.752, gap_min=1.5, gap_max=12.0, error_size=nothing, max_runs=500, preview=false,
-               workers=10, fine_grid=32, runs_dir=RUNS, check_running=true)
+               workers=10, fine_grid=32, runs_dir=RUNS, check_running=true,
+               tank=MAIN_TANK, check_tank=CHECK_TANK, move_limit=MOVE_LIMIT, regions=REGIONS)
     n in 2:8 || error("n must be from 2 to 8")
     gap_min == 1.5 || error("only gap_min=1.5 works for now, because run_sweep.jl always starts at 1.5")
     gap_max > gap_min || error("gap_max must be bigger than gap_min")
     error_size === nothing || error_size > 0 || error("error_size is a percent and must be above 0")
-    measured() = error_size === nothing ? read_error(runs_dir, fine_grid) : error_size
+    for t in (tank, check_tank); t === nothing || (t isa Int && t > 0 && t % 4 == 0) || error("tank heights must be multiples of 4"); end
+    check_tank === nothing || check_tank > tank || error("CHECK_TANK must be taller than the main tank, $(tank)D")
+    move_limit === nothing || move_limit >= 0 || error("MOVE_LIMIT is a percent and can't be negative")
+    regions === nothing || (regions isa Int && regions > 0) || error("REGIONS must be a whole number, at least 1")
+    given_error = error_size                       # kept apart, because error_size is filled in below
+    measured() = given_error === nothing ? read_error(runs_dir, fine_grid, tank, check_tank) : given_error
     if preview
         error_size = measured()
-        plan = make_plan(n, ustar; gap_max, max_runs, error_size, runs_dir)
-        print_plan(n, ustar, plan; error_size, max_runs)
+        plan = make_plan(n, ustar; gap_max, max_runs, error_size, runs_dir, tank, check_tank, regions)
+        print_plan(n, ustar, plan; error_size, max_runs, tank, check_tank, move_limit, regions)
         return plan
     end
+    check_tank === nothing && error("set CHECK_TANK at the top of study.jl first. The tank test and the rechecks need it")
+    n >= 4 && (move_limit === nothing || regions === nothing) && error("set MOVE_LIMIT and REGIONS at the top of study.jl first. The optimizer needs them")
     check_running && sweep_running() && error("a sweep is already running. Wait for it to finish, so two don't write to the same file")
-    n >= 6 && isempty(read_sweep(n - 1, ustar; runs_dir)) && error("run study($(n - 1)) first, because this search builds on it")
-    s = (; n, ustar=float(ustar), gap_max=float(gap_max), error_size, max_runs, workers, fine_grid, runs_dir)
+    n >= 6 && isempty(read_sweep(n - 1, ustar; tank, runs_dir)) && error("run study($(n - 1)) first, because this search builds on it")
+    s = (; n, ustar=float(ustar), gap_max=float(gap_max), error_size, max_runs, workers, fine_grid, runs_dir, tank, check_tank, move_limit, regions)
     tried = Set{Any}()
     failed = String[]
     while true
@@ -628,7 +661,7 @@ function study(n; ustar=4.752, gap_min=1.5, gap_max=12.0, error_size=nothing, ma
         for (batch, crashed) in zip(batches, crashes)
             batch.mode in ("map", "optimize") && push!(tried, (:search, Symbol(batch.mode)))
             for g in batch.layouts; push!(tried, (batch.options, g)); end
-            done = read_sweep(n, ustar; runs_dir, batch.options...)
+            done = read_sweep(n, ustar; runs_dir, tank, batch.options...)
             lost = [label(g) for g in batch.layouts if !haskey(done, g)]
             if batch.mode == "optimize"     # study doesn't know the optimizer's list, so use what the sweep printed
                 lost = filter(g -> !any(startswith(g * " ("), failed), crashed)

@@ -131,6 +131,17 @@ end
     end
 end
 
+@testset "regions option" begin
+    mktempdir() do dir
+        out = fake_sweep(dir, "optimize", 4.0, 3, 0.5, "regions=8", "tank=56")
+        @test occursin("Refining up to 8 regions, moving only for a gain above 0.5%", out)
+        @test isdir(joinpath(dir, "rise_sweep_n3_U4.0_height56D"))
+        hills = eval(Meta.parse(split(only(filter(startswith("Other good hills"), split(out, '\n'))), ": ")[2]))
+        @test 3 < length(hills) <= 8
+        @test fails(dir, "optimize", 4.0, 3, 0.5, "regions=0")
+    end
+end
+
 @testset "4 harvesters: 1D map, or back to the 2D grid" begin
     layouts = vec([[a, b, c] for a in 1.5:1.0:11.5, b in 1.5:1.0:11.5, c in 1.5:1.0:11.5])
     # seven hills on the map. The one at 8.5 9.5 1.5 is unsteady with the most power, so it must never be used

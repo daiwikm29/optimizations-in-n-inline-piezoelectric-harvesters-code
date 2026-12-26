@@ -11,10 +11,11 @@
 #   julia +1.11.9 -p 4 --project=sim sim/run_sweep.jl map      <ustar> <harvesters> <step>
 #   julia +1.11.9 -p 4 --project=sim sim/run_sweep.jl regular  <ustar> <harvesters> <step>
 #   julia +1.11.9 -p 4 --project=sim sim/run_sweep.jl layouts  <ustar> <harvesters> "2.0 3.0; 4.0 4.0"
-#   julia +1.11.9 -p 4 --project=sim sim/run_sweep.jl optimize <ustar> <harvesters> <error size>
+#   julia +1.11.9 -p 4 --project=sim sim/run_sweep.jl optimize <ustar> <harvesters> <move limit>
 # map tries every combination of gaps, regular only equal gaps (step 0.5 if left out), and layouts
-# only the ones listed. <error size> is a percent of the best total so far: a layout must be
-# better by more than that to count as better. D.M. sets it from his own grid and time-step checks.
+# only the ones listed. <move limit> is a percent of the best total so far: the search moves to a
+# neighbor only if it is better by more than that. It only steers the search. It is not the error
+# size, which decides winners in study.jl (Claude Code, 2026-12-25).
 #
 # Options, added at the end of any command (Claude Code, 2026-12-24):
 #   grid=32      cells per diameter             normally 16
@@ -22,6 +23,7 @@
 #   tank=32      tank height in diameters       normally 16
 #   tmax=1200    longest a run may last         normally 600
 #   gap_max=16   largest gap                    normally 12
+#   regions=8    regions the optimizer refines  normally 5 from a finished 1D map, otherwise 3
 # Any change to the first four goes in its own folder, for example rise_sweep_n3_U4.752_D32_dt0.5,
 # so those runs never mix with the normal ones.
 #
@@ -47,12 +49,12 @@ end
 # split the command into its main parts and its name=value options
 words = filter(a -> !contains(a, '='), ARGS)
 given = Dict(String.(split(a, '='; limit=2)) for a in ARGS if contains(a, '='))
-length(words) in (3, 4) || error("usage: run_sweep.jl map|regular|layouts|optimize <ustar> <harvesters> [step, layouts or error size] [options]")
+length(words) in (3, 4) || error("usage: run_sweep.jl map|regular|layouts|optimize <ustar> <harvesters> [step, layouts or move limit] [options]")
 mode, ustar, n = words[1], parse(Float64, words[2]), parse(Int, words[3])
 mode in ("map", "regular", "layouts", "optimize") || error("unknown mode $mode")
 n >= 2 || error("a sweep needs at least 2 harvesters")
 for name in keys(given)
-    name in ("grid", "dt", "tank", "tmax", "gap_max") || error("unknown option $name")
+    name in ("grid", "dt", "tank", "tmax", "gap_max", "regions") || error("unknown option $name")
 end
 const GRID = parse(Int, get(given, "grid", "16"))       # cells per diameter
 const DT   = parse(Float64, get(given, "dt", "1"))      # fraction of WaterLily's own step
@@ -70,7 +72,11 @@ const LO = 1.5            # smallest gap, center to center, in diameters
 const HI = parse(Float64, get(given, "gap_max", "12"))   # largest gap
 folder = joinpath(get(ENV, "RUNS_DIR", "final_runs"), "rise_sweep_n$(n)_U$(ustar)$(SUFFIX)")
 
-# the 4th part: a list of layouts, or one number (a step or an error size)
+# how many regions the optimizer refines, or nothing for its usual number (Claude Code, 2026-12-25)
+const REGIONS = haskey(given, "regions") ? parse(Int, given["regions"]) : nothing
+REGIONS === nothing || REGIONS > 0 || error("regions must be at least 1")
+
+# the 4th part: a list of layouts, or one number (a step or a move limit)
 if mode == "layouts"
     length(words) == 4 || error("list the layouts in quotes, for example \"2.0 3.0; 4.0 4.0\"")
     chosen = [parse.(Float64, split(g)) for g in split(words[4], ';') if !isempty(strip(g))]
@@ -80,7 +86,7 @@ if mode == "layouts"
     end
 else
     extra = length(words) == 4 ? parse(Float64, words[4]) : (map = 1.0, regular = 0.5, optimize = 0.0)[Symbol(mode)]
-    mode == "optimize" ? extra >= 0 || error("the error size can't be negative") :
+    mode == "optimize" ? extra >= 0 || error("the move limit can't be negative") :
                          extra > 0 || error("the step must be above 0")
 end
 mkpath(folder)
@@ -168,7 +174,7 @@ else
         missing_1D = count(g -> !haskey(done, key(g)), map_1D)
         if missing_1D <= length(map_1D) ÷ 100              # up to 1% may have crashed. Those are tried once more
             first, big, first_step, starts = map_1D, 1.0, 0.5, 5
-            println("The 1D map is finished (", missing_1D, " missing), so refining its best five regions")
+            println("The 1D map is finished (", missing_1D, " missing), so refining its best regions")
         else
             big, first_step = 2.0, 1.0
             first = all_layouts(n - 1, LO:big:HI)
@@ -189,6 +195,9 @@ else
             push!(first, [old; g], [g; old])
         end
     end
+    REGIONS === nothing || (starts = REGIONS)
+    println("Refining up to ", starts, " regions, moving only for a gain above ", extra, "%")
+    # optimizer.jl calls the move limit error_size
     r = optimize_gaps(run_many, n - 1; lo=LO, hi=HI, error_size=extra, first_layouts=first, big, first_step, starts)
     if isfinite(r.score)
         println("\nBest steady layout found: ", r.best, "   total ", r.score, "   layouts run: ", length(r.tried))

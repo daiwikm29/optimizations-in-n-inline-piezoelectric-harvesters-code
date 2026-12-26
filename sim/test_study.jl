@@ -20,6 +20,9 @@ function fake_sweep(dir, args...)
     cmd = `$(Base.julia_cmd()) --project=$(@__DIR__) $(joinpath(@__DIR__, "run_sweep.jl")) $(string.(args))`
     read(addenv(cmd, "ROW_FILE" => joinpath(@__DIR__, "fake_row.jl"), "RUNS_DIR" => dir), String)
 end
+# the old 16D setup, so most tests can stay as they were. The 56D setup has its own tests at the end
+const OLD = (; tank=16, check_tank=32, move_limit=1.0, regions=3)
+preview(n; kwargs...) = study(n; preview=true, OLD..., kwargs...)
 quiet(f) = redirect_stdout(f, devnull)
 stage(plan, name) = only(s for s in plan.stages if s.name == name)
 header = "gaps,total_power,steady,seconds,finished,power,amplitude,frequency"
@@ -52,24 +55,24 @@ end
 
 @testset "preview" begin
     mktempdir() do dir
-        plans = quiet(() -> [study(n; preview=true, runs_dir=dir) for n in 2:8])
+        plans = quiet(() -> [preview(n; runs_dir=dir) for n in 2:8])
         @test [p.method for p in plans] == ["map"; "map"; fill("optimizer", 5)]
         @test [p.n_left for p in plans[1:4]] == [43, 484, 10_648, 234_256]
         @test stage(plans[2], "even layouts").runs + stage(plans[2], "map of every layout").runs == 484
         @test stage(plans[3], "even layouts").runs == 22
         @test stage(plans[3], "optimizer: first grid").runs == 216 - 6     # 6 of the 216 are even layouts
         @test stage(plans[4], "optimizer: first grid").runs == 256 - 4
-        small = quiet(() -> study(3; preview=true, max_runs=100, runs_dir=dir))
+        small = quiet(() -> preview(3; max_runs=100, runs_dir=dir))
         @test small.method == "optimizer"
         @test stage(small, "optimizer: first grid").runs == 121 - 11
-        @test quiet(() -> study(2; preview=true, max_runs=5, runs_dir=dir)).method == "optimizer"
+        @test quiet(() -> preview(2; max_runs=5, runs_dir=dir)).method == "optimizer"
         @test isempty(readdir(dir))                                   # the preview made nothing
         @test_throws ErrorException study(9; preview=true, runs_dir=dir)
     end
     mktempdir() do dir
         # finished layouts are not counted again
         fake_sweep(dir, "layouts", 4.752, 3, "2.0 2.0; 2.0 3.0; 3.5 4.0; 2.25 2.0")
-        p = quiet(() -> study(3; preview=true, runs_dir=dir))
+        p = quiet(() -> preview(3; runs_dir=dir))
         @test p.n_done == 4 && p.unsteady == 1
         @test p.n_left == 481                                         # 2.25 is not on the 0.5D map
         @test stage(p, "even layouts").runs == 21
@@ -77,7 +80,7 @@ end
     end
 end
 
-fake_study(dir, n; kwargs...) = quiet(() -> study(n; workers=1, check_running=false, runs_dir=dir, kwargs...))
+fake_study(dir, n; kwargs...) = quiet(() -> study(n; workers=1, check_running=false, runs_dir=dir, OLD..., kwargs...))
 rows(dir, name) = [split(line, ',')[1] for line in Iterators.drop(eachline(joinpath(dir, name, "summary.csv")), 1)]
 
 @testset "2 harvesters, no error size" begin
@@ -133,7 +136,7 @@ end
     mktempdir() do dir
         r = fake_study(dir, 3)                                               # no error size given
         @test r.finished && r.error_size == 7.0
-        kept = Dict(split(line, ',')[1] => split(line, ',') for line in eachline(error_file(dir)))
+        kept = Dict(split(line, ',')[1] => split(line, ',') for line in eachline(error_file(dir, 16)))
         @test kept["best"][2] == "4.5 4.5"
         @test kept["close"][2] == "1.5 4.5"                                  # the highest total with a 1.5D gap
         @test rows(dir, "rise_sweep_n3_U4.752_dt0.5_tmax1200") == ["1.5 4.5"]        # unsteady, so rerun longer
@@ -143,15 +146,15 @@ end
         @test only(v for (k, v) in kept if startswith(k, "skipped long"))[2] == "10.0 10.0"
         @test parse(Float64, last(kept["error_size"])) == maximum(parse(Float64, last(kept[k])) for k in ("best", "close", "long"))
         @test contains(read(r.file, String), "How the error size was measured")
-        before = read(error_file(dir), String)
-        @test fake_study(dir, 3).finished && read(error_file(dir), String) == before   # measured once, then kept
+        before = read(error_file(dir, 16), String)
+        @test fake_study(dir, 3).finished && read(error_file(dir, 16), String) == before   # measured once, then kept
         @test fake_study(dir, 2).finished                                    # other rows read the saved one
         @test_throws ErrorException fake_study(dir, 2; fine_grid=24)         # but not for a different grid
     end
     mktempdir() do dir
         r = fake_study(dir, 3; gap_max=5.0)                                  # no long layouts to test
         @test !r.finished && contains(r.stopped, "no steady layout with every gap at least 10.0D")
-        @test !isfile(error_file(dir)) && r.irregular_vs_best_even.answer == :no_verdict
+        @test !isfile(error_file(dir, 16)) && r.irregular_vs_best_even.answer == :no_verdict
     end
 end
 
@@ -187,8 +190,8 @@ end
             @test any(startswith("4.375 4.375 ("), r.failed)
         end
         mktempdir() do dir
-            r = fake_study(dir, 4)                                           # the optimizer needs an error size
-            @test !r.finished && contains(r.stopped, "optimizer needs error_size")
+            r = fake_study(dir, 4)                                           # the search works without an error size, but gives no verdict
+            @test !r.finished && contains(r.stopped, "no error_size") && r.irregular_vs_best_even.answer == :no_verdict
             r = fake_study(dir, 4; error_size=1.0)
             @test r.finished && allunique(rows(dir, "rise_sweep_n4_U4.752"))
             @test contains(read(r.file, String), "Best found irregular")
@@ -220,11 +223,47 @@ end
     end
 end
 
+@testset "main tank height" begin
+    mktempdir() do dir
+        # an old 16D error size and an old 16D layout must not be used by a 56D study
+        write(joinpath(mkpath(dirname(error_file(dir, 16))), "error_size.csv"), "test,percent\nfine_grid,32\nerror_size,51.84\n")
+        write(joinpath(mkpath(sweep_folder(3, 4.752; runs_dir=dir)), "summary.csv"), header * "\n2.0 2.0,99.0,true,1.0,x,33 33 33,1 1 1,2 2 2\n")
+        before = [read(f, String) for f in (error_file(dir, 16), joinpath(sweep_folder(3, 4.752; runs_dir=dir), "summary.csv"))]
+        tall = (; tank=56, check_tank=112, gap_max=10.5)
+        r = fake_study(dir, 3; tall...)
+        @test r.finished && r.error_size ≈ 7.0*0.97                          # measured again, not 51.84
+        @test r.best_even.gaps == [4.5, 4.5]                                 # not the 16D layout with 99
+        @test before == [read(f, String) for f in (error_file(dir, 16), joinpath(sweep_folder(3, 4.752; runs_dir=dir), "summary.csv"))]
+        made = filter(startswith("rise_sweep"), readdir(dir))
+        @test all(d -> d == "rise_sweep_n3_U4.752" || contains(d, "_height56D") || contains(d, "_height112D"), made)
+        for ending in ("_height56D", "_D32_height56D", "_dt0.5_height56D", "_height112D")
+            @test "4.5 4.5" in rows(dir, "rise_sweep_n3_U4.752" * ending)
+        end
+        # the runs really got these settings: grid, step, tank height in cells, longest time
+        got(ending) = read(joinpath(dir, "rise_sweep_n3_U4.752" * ending, "layouts", "4.5-4.5.txt"), String)
+        @test got("_height56D") == "16 1.0 896 600" && got("_D32_height56D") == "32 1.0 1792 600"
+        @test got("_dt0.5_height56D") == "16 0.5 896 600" && got("_height112D") == "16 1.0 1792 600"
+        @test contains(r.file, "study_n3_U4.752_height56D") && contains(read(r.file, String), "112D tank")
+        @test read_error(dir, 32, 56, 112) == r.error_size && read_error(dir, 32, 16, 32) == 51.84
+        @test_throws ErrorException read_error(dir, 32, 56, 64)              # measured with a different taller tank
+        @test quiet(() -> preview(3; runs_dir=dir, tall...)).n_done == length(rows(dir, "rise_sweep_n3_U4.752_height56D"))
+    end
+    mktempdir() do dir
+        # a missing or wrong setting stops study before it starts anything
+        for (n, wrong) in ((3, (; check_tank=nothing)), (3, (; check_tank=16)), (4, (; move_limit=nothing)), (4, (; regions=nothing)), (4, (; regions=0)), (3, (; tank=18)))
+            @test_throws ErrorException fake_study(dir, n; wrong...)
+        end
+        @test isempty(readdir(dir))
+        near(tank) = sum(s -> s.slow, quiet(() -> preview(3; runs_dir=dir, tank, check_tank=2tank)).stages)
+        @test near(56) ≈ 3.5near(16)                                         # taller tanks are planned to take longer
+    end
+end
+
 @testset "rules not written yet" begin
     mktempdir() do dir
         blank = joinpath(dir, "blank.jl")
         write(blank, replace(read(STAND_IN, String), r"= .*" => "= nothing"))
-        code = """include($(repr(joinpath(@__DIR__, "study.jl")))); study(2; error_size=5.0, workers=1, check_running=false, runs_dir=$(repr(dir)))"""   # repr keeps the \\ in Windows paths
+        code = """include($(repr(joinpath(@__DIR__, "study.jl")))); study(2; error_size=5.0, workers=1, check_running=false, tank=16, check_tank=32, runs_dir=$(repr(dir)))"""   # repr keeps the \\ in Windows paths
         out = read(addenv(`$(Base.julia_cmd()) --project=$(@__DIR__) -e $code`, "RULES_FILE" => blank), String)
         @test contains(out, "not written yet: cutoff, row_totals, might_win, still_rising, layout_error, verdict")
     end
