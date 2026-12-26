@@ -24,7 +24,7 @@ const MAIN_TANK  = 56          # D.M., 2026-12-25: tank height for every main ru
 const CHECK_TANK = 112         # the taller tank for the tank test and the tank rechecks, in diameters
 const REGIONS    = 8           # optimizer: how many of the best regions to refine
 # end AI-written
-const MOVE_LIMIT = nothing     # optimizer: move to a neighbor only if it gains more than this percent. Never decides a winner
+const MOVE_LIMIT =  0.05    # optimizer: move to a neighbor only if it gains more than this percent. Never decides a winner
 # Runs, error sizes and reports for each tank height are kept apart, in folders ending in _height56D
 # and so on. Only 16D has no ending.
 height_ending(tank) = tank == 16 ? "" : "_height$(tank)D"
