@@ -158,6 +158,46 @@ end
     end
 end
 
+# AI-written (Codex, 2026-12-26); reviewed by D.M. on YYYY-MM-DD
+@testset "56D long-gap reruns precede the error checks" begin
+    mktempdir() do dir
+        s = (; n=3, ustar=4.752, tank=56, check_tank=112, fine_grid=32,
+               gap_max=12.0, max_runs=500, runs_dir=dir, error_size=nothing)
+        folder(t) = mkpath(sweep_folder(3, 4.752; tank=56, tmax=t, runs_dir=dir))
+        line(g, steady) = "$(label(g)),0.6,$steady,1.0,x,0.2 0.2 0.2,1 1 1,2 2 2"
+        wide = all_layouts(2, 10.0:0.5:12.0)
+        open(joinpath(folder(600), "summary.csv"), "w") do io
+            println(io, header)
+            for g in all_layouts(2, 1.5:0.25:12.0)
+                println(io, line(g, minimum(g) < 10))
+            end
+        end
+        next(tried=Set{Any}()) = next_batch(s, look(s), tried)
+        first_batch = next()
+        @test first_batch.layouts == wide && first_batch.options == (; tmax=1200)
+        plan = quiet(() -> preview(3; tank=56, check_tank=112, runs_dir=dir))
+        @test stage(plan, "long gaps before error checks").runs == 25
+        file = joinpath(folder(1200), "summary.csv")
+        open(file, "w") do io
+            println(io, header)
+            for g in wide[1:end-1]
+                println(io, line(g, false))
+            end
+        end
+        @test next().layouts == [last(wide)]
+        @test contains(next(Set([(first_batch.options, last(wide))])), "missing long-gap rerun")
+        partial = read(file, String)
+        write(file, partial * line(last(wide), false) * "\n")
+        @test contains(next(), "no steady layout")
+        @test !isfile(error_file(dir, 56))
+        write(file, partial * line(last(wide), true) * "\n")
+        checks = next()
+        @test all(b -> startswith(b.name, "error size"), checks)
+        @test count(b -> last(wide) in b.layouts && get(b.options, :tmax, 0) == 1200, checks) == 3
+    end
+end
+# end AI-written
+
 @testset "three different layouts for the error size" begin
     # the best layout can also be the highest one with a 1.5D gap, or the highest long one. It must not be used twice
     made_up(g, total) = (; gaps=g, total, steady=true, tmax=600)

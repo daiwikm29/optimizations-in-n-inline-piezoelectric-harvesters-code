@@ -131,6 +131,13 @@ function make_plan(n, ustar; gap_max=12.0, max_runs=500, error_size=nothing, run
         stage!("optimizer: small moves", fill(typical, max(0, moves - others)), false)
     end
     if n == 3 && error_size === nothing
+        # AI-written (Codex, 2026-12-26); reviewed by D.M. on YYYY-MM-DD
+        if ustar == MAIN_USTAR
+            longer = read_sweep(n, ustar; tank, runs_dir, tmax=LONG)
+            pending = pending_long_gaps(done, longer, gap_max)
+            isempty(pending) || stage!("long gaps before error checks", pending, false; fast=LONG, slow=LONG)
+        end
+        # end AI-written
         stage!("measure the error size (3 layouts, 3 tests)", fill(typical, 3), false; cost=GRID_COST + tank_cost + STEP_HALF_COST)
         push!(stages, (; pop!(stages)..., runs=9))
     end
@@ -277,6 +284,15 @@ end
 # is used instead. If none is left, or it is the best layout, study stops and says so.
 
 const LONG_GAP = 10.0
+# AI-written (Codex, 2026-12-26); reviewed by D.M. on YYYY-MM-DD
+# When the original map has no steady long case, finish its long-gap reruns
+# before measuring error. A saved rerun counts as attempted even if unsteady.
+function pending_long_gaps(normal, longer, gap_max)
+    gaps = all_layouts(2, LONG_GAP:0.5:gap_max)
+    any(g -> haskey(normal, g) && normal[g].steady, gaps) && return Vector{Float64}[]
+    return [g for g in gaps if haskey(normal, g) && !haskey(longer, g)]
+end
+# end AI-written
 error_file(runs_dir, tank) = joinpath(study_folder(runs_dir, 3, MAIN_USTAR, tank), "error_size.csv")   # one for each main tank height
 
 # the error size measured at this tank height, or nothing if it has not been measured
@@ -404,9 +420,18 @@ function next_batch(s, now, tried)
     unwritten = missing_rules()
     small_steps = near_the_best(s, now, tried)
     if n == 3 && s.error_size === nothing && isempty(unwritten) && !isempty(now.steady)
-        # 3a. the error size comes before the reruns, because the cutoff needs it
+        # 3a. Most reruns need the error cutoff. The long-gap checks do not.
         todo = new(small_steps, now.normal)
         isempty(todo) || return batch("0.25D steps around the best", todo)
+        # AI-written (Codex, 2026-12-26); reviewed by D.M. on YYYY-MM-DD
+        pending = pending_long_gaps(now.normal, now.long, s.gap_max)
+        if !isempty(pending)
+            options = (; tmax=LONG)
+            todo = new(pending, now.long; options)
+            isempty(todo) || return batch("long gaps before error checks", todo; options)
+            return "missing long-gap rerun results at t = $LONG for " * join(label.(pending), ", ")
+        end
+        # end AI-written
         tests = error_tests(s, now, tried)
         tests.stop === nothing || return tests.stop
         isempty(tests.needed) || return [batch("error size: " * join(("$k=$v" for (k, v) in pairs(options)), " "), layouts; options) for (options, layouts) in tests.needed]
