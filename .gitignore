@@ -26,3 +26,16 @@ speed_scan/
 /COMPUTE_HANDOFF.md
 /COMPUTE_REVIEW.md
 # end AI-written
+# AI-written (Claude Code, 2026-12-28); reviewed by D.M. on YYYY-MM-DD
+# One-time scripts for sharing runs between D.M.'s own computers. Kept on the Mac and the hard drive
+sim/overnight.py
+sim/test_overnight.py
+sim/reserve_checks.jl
+sim/test_reserve_checks.jl
+sim/backup_guard.sh
+sim/mac_night.sh
+sim/study5_wait.sh
+sim/early_checks.jl
+sim/even6_to_drive.sh
+__pycache__/
+# end AI-written
