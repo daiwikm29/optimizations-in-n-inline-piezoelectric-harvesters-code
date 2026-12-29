@@ -166,6 +166,8 @@ The exact size of the finer grid.
 ORDER: error size, then reruns, then rechecks, then verdicts.
 All runs are planned to stop by Dec 28 at noon.
 
+> **Dec 28 update to the Dec 24 rules.** I kept the plan above as written. See [Rules 4 and 5](#rechecks-and-error) for the revised tank and error tests, [Rule 6](#unsteady-layouts) for rising power, blocked verdicts and the change in rerun order, and [Rule 8](#study-settings) for grid size. The rising-power definition is under Rule 6. The [six-harvester cutoff](#six-harvester-cutoff) is the exception to noon.
+
 ## My predictions (Dec 24, 2026)
 Written before the runs past 8D, the runs with 4 or more harvesters, and the
 rechecks. I had already seen the runs for 2 and 3 harvesters up to 8D.
@@ -196,3 +198,172 @@ I think the grid will, because it determines the accuracy the most.
 12/25/26 Merry Chrismtas
 
 I am aiming to merge the compute of both my Mac and my Windows PC to achieve higher compute. I have tested run sweep on the windows PC and they must both be in 0.1% aggrement in order to continue.
+
+12/28/26-----------------------------------------------------------
+I used notes, runs, code history and my AI log. Claude flagged omissions. Codex checked dates and calculations.
+
+Dec 22 — With the circle still, ten lift cycles after t = 230 gave St ≈ 0.17109. Time-weighted drag was 1.37522. Both were within 0.5% of 0.171 and 1.375.
+
+Dec 22 — My log says I saw preliminary results before choosing the A/B limits and ran my own tests afterward. I remember one preliminary A/B pair. The two original log entries give identical values, so I counted them once. In A and B, amplitude changed by less than 0.01% between t = 200–250 and 250–300, within 1%.
+
+Dec 23 — The single-harvester row gave 0.019262 versus Run B’s 0.019103. The 0.83% power difference and 0.00055% energy error met my 1% and 0.1% limits.
+
+Two-circle check in the 32D tank — Dec 23
+
+I raised the tank from 16D to 32D, keeping the two sprung circles 5D apart at Re = 100 and the 10% amplitude and 5% frequency limits.
+
+In A, front and rear amplitudes went from 0.508D and 0.416D to 0.530D and 0.359D. Both were within 10% of my graph readings (0.57D and 0.38D, uncertainty ±0.02D), falling 7.0% and 5.5% short. The front swung more as predicted. Frequencies were 0.16390 and 0.16392.
+
+In B, front amplitude rose from 0.105D to 0.312D and rear from 0.919D to 0.978D. The rear swung more as predicted. Both frequencies were about 0.13404.
+
+**Dec 28 check of the published comparison.** For Case 1 at 5D spacing, the saved mass and stiffness give reduced velocities of 6 (A) and 7.5 (B). In [Sharma and Bhardwaj, Figure 2a–b](https://doi.org/10.1017/jfm.2023.910), the red stars at 7.5 give approximate amplitudes of 0.39D in front and 1.04D at the rear. At 32D the front was about 20% low and failed the 10% limit. The rear was about 6% low and passed. Both moved closer to the paper than at 16D. These are graph estimates. The paper reports maximum amplitudes and my code uses half the displacement range over the last 100 time units.
+
+The measured frequencies above are from my runs. Figure 4e–f shows the paper’s frequencies at 4D spacing. [Supplementary Figures S6–S7](https://static.cambridge.org/content/id/urn%3Acambridge.org%3Aid%3Aarticle%3AS0022112023009102/resource/name/S0022112023009102sup011.pdf) show motion at 2D, 3D and 4D. I could not verify matching 5D frequencies for either test. The 5% frequency checks remain unscored. Test A passed both 32D amplitude checks. Test B failed the front check, so the full two-circle comparison did not pass.
+
+All four two-circle runs had zero piezo power. The power test requires a range strictly below 2% of the mean, so it fails at zero even for regular motion. It cannot tell whether the circles settled.
+
+**Dec 28 correction to my Dec 23 two-circle entry**
+
+I wrote that both circles in Test A had settled by t = 1200. The power flag cannot establish that. On Dec 28, I had Codex compare the saved displacements in the last two 100-unit windows. For each circle, amplitude is half the difference between the highest and lowest displacement in that window. Changes are relative to the earlier window.
+
+| Test | Tank | Front amplitude (D), t = 1000–1100 → 1100–1200 | Front change | Rear amplitude (D), same windows | Rear change |
+|---|---|---|---|---|---|
+| A | 16D | 0.507672 → 0.507581 | −0.02% | 0.419266 → 0.415771 | −0.83% |
+| B | 16D | 0.146003 → 0.104867 | −28.17% | 0.906435 → 0.919207 | +1.41% |
+| A | 32D | 0.529819 → 0.529869 | +0.01% | 0.360010 → 0.359221 | −0.22% |
+| B | 32D | 0.311686 → 0.311693 | +0.002% | 0.977925 → 0.977903 | −0.002% |
+
+Test A changed little in the 16D tank, but Test B’s front amplitude was still changing substantially there. At 32D all four changes were below 0.23% in magnitude. I calculated the percentages before rounding the amplitudes. This later check describes the motion over two windows. I did not use it to retroactively assign a pass for settling.
+
+<a id="study-settings"></a>
+
+**Setup and Rule 8 — Dec 24 and 25, clarified Dec 28**
+
+I chose U* = 4.752 after the tuning scan to keep the tuning from Runs A and B on Dec 22. Their mass M = 2.5 and stiffness K = 4.37 give angular frequency ω = √(K/M) ≈ 1.3221 and U* = 2π/ω ≈ 4.75236. I used Re = 100 and measured gaps from center to center in diameters. The Dec 24 code used 16 cells per diameter normally and 32 for rechecks, although Rule 8 still listed the finer grid as open.
+
+After comparing the 32D, 48D and 64D tests, I chose 56D on Dec 25 as a compromise between accuracy and runtime. It was halfway between the two taller tanks. I doubled it to 112D for the separate tank check in Rules 4 and 5. The two-circle comparison stayed at 32D.
+
+On Dec 25 I set a maximum of eight starting regions. I do not remember why I chose eight. I chose 0.05% halfway between accepting any positive gain and requiring a 0.1% gain. The optimizer moved only when the gain exceeded 0.05% of the best total so far. The verdict required the measured error, both rechecks and the Rule 6 steady checks.
+
+<a id="rechecks-and-error"></a>
+
+**Rules 4 and 5 — Dec 24 plan, Dec 25 settings and Dec 28 results**
+
+Rule 4. I checked 32 cells per diameter at 56D and the normal grid at 112D separately. I included the best steady irregular, best steady even and equal-length even layouts where applicable, then the highest others within the error band up to five total. I listed omissions and allowed unsteady checks up to t = 1200.
+
+Rule 5. I used three distinct steady three-harvester cases, the best, the best remaining with a 1.5D gap and the best eligible with both gaps ≥10D. Each error was 100 times the sum of absolute power changes from half step, fine grid and taller tank divided by the best normal total.
+
+I replaced any close or long case still unsteady after longer checks with the next eligible case. All three were required for a shared error and dependent verdicts. The Dec 28 maximum was 12.68%. For each other row size I used the larger of that and its own best-layout error.
+
+A win required a normal lead above the error allowance and a lead in both checks. Otherwise complete evidence meant a tie. Missing or unsteady required checks or relevant unsteady layouts meant no verdict.
+
+<a id="unsteady-layouts"></a>
+
+**Rule 6 — Dec 23 to 26**
+
+Every harvester had to settle under the Dec 23 rule. The Dec 24 code also blocked verdicts for rising power, a detail omitted from my notes. On Dec 26 I reviewed early results, retained the individual test over a whole-row alternative and changed the rerun order.
+
+Each harvester’s power range over its last four five-swing windows had to be below 2% of its mean. I excluded failed and unsteady runs.
+
+I summed power across harvesters per window. A layout might win if any recent total reached the best steady comparison total × (1 − error percent / 100), or if no windows were usable.
+
+Rising required four totals with the newest strictly above 1.02 times the oldest. The middle values could move either way.
+
+With at most ten unsteady layouts per row size, I reran all up to t = 1200. Otherwise I reran possible overall or even winners, the equal-length even match and rising layouts.
+
+I listed unresolved contenders. Rising alone could block a verdict below the cutoff. A relevant unsteady irregular layout blocked both comparisons. A relevant unsteady even layout blocked the best-even comparison. The equal-length match also had to settle.
+
+On Dec 26, 265 of 495 three-harvester layouts at 56D were steady and 230 were unsteady. None of the 25 with both gaps ≥10D settled. I needed a steady long case to measure the error used to select reruns, so I reran those 25 first up to t = 1200. Of those, 22 settled.
+
+The 10D/12D half-step check stayed unsteady, so the Dec 24 replacement rule gave 10D/10.5D for the error calculation. Some checks started early. Final comparisons used each row size’s error.
+
+On Dec 26 I stopped the four-harvester map at 523 of 1,331 layouts to leave time for checks. I kept the results and used the Dec 25 fallback, starting the optimizer from the complete 2D-spacing grid.
+
+With three gaps, 1D steps gave 11³ = 1,331 combinations and 2D steps gave 6³ = 216. Both used two-dimensional flow.
+
+Five harvesters had 4⁴ = 256 starts using gaps of 2D, 5D, 8D or 11D. Searches refined to 0.25D. I use “best found” for four and five because coverage was incomplete. Gaps at either boundary leave the range beyond it untested.
+
+Combining the runs — Dec 25 to 28
+
+I split runs across the Mac, PC and server. The Dec 25 log records the eight-layout Mac–PC comparison. I could not locate its results, so I cannot verify whether all eight met my 0.1% limit.
+
+**Dec 28 cross-check.** Two later five-harvester layouts at 56D appear in both my Windows screenshot and the Mac summary. For gaps 8/5/5/8, the PC displayed 0.0224 and the Mac saved 0.02239337. For 11/5/5/8, the PC displayed 0.02066 and the Mac saved 0.02065198. Even allowing for rounding the PC totals to four significant digits, the differences were under 0.053% and 0.064% of the Mac totals, respectively. Both layouts were unsteady on both machines. These two comparisons were within 0.1% and cannot establish the outcome of the original eight.
+
+The five-harvester source list records 156 Mac, 55 original server and 63 overnight server layouts, covering the 256 starts and 18 extra even layouts. I also launched 21 PC-assigned reruns on the server. Identical layouts and settings counted once.
+
+Six-harvester extension — decided Dec 27
+
+<a id="six-harvester-cutoff"></a>
+
+The Dec 28 cutoff was noon Pacific for two through five harvesters. On Dec 27 I extended six-harvester work to 11:59 PM Pacific on Dec 28. I planned 22 even layouts from 1.5D to 12D in 0.5D steps, then reruns and checks.
+
+**Dec 28, before I looked at the six-harvester results.** I count a run only if it finishes and its complete result is saved by 11:59 PM Pacific on Dec 28. A run that starts before the cutoff and finishes afterward is late. A complete unsteady run counts as finished but stays out of the ranking. The study is complete only if all 22 layouts and all required reruns and checks meet the cutoff. Otherwise I report partial results and list what is missing.
+
+**Results for two through five harvesters — Dec 28**
+
+Power is dimensionless. I counted each layout once, replacing unsteady originals with longer results where available.
+
+| Harvesters | Layouts | Steady | Unsteady | Failed | Error used |
+|---|---|---|---|---|---|
+| 2 | 43 | 43 | 0 | 0 | 12.68% |
+| 3 | 495 | 293 | 202 | 0 | 12.68% |
+| 4 | 724 | 291 | 433 | 0 | 13.89% |
+| 5 | 380 | 102 | 278 | 0 | 12.68% |
+
+On Dec 28 a single harvester in the 56D tank settled at a reference power of 0.01956.
+
+The Dec 27–28 replays showed that the starting point mattered. For two harvesters, 24 of 24 starting grids reached the highest steady map total. For three, 11 of 12 did. For four and five, only 1 of 8 and 1 of 2 refined regions, respectively, ended at the highest total found for that row size. Only 5 of 256 five-harvester starting layouts were steady. Missing layouts left 190 of 284 four-harvester and 88 of 100 five-harvester single-start paths unresolved.
+
+**My five predictions from Dec 24**
+
+I’d seen two- and three-harvester results through 8D by Dec 24. The predictions were committed before the 56D study. Assuming local clocks, seven 16D layouts beyond 8D finished just before that first commit. Timestamps cannot establish when I wrote the predictions or saw those results.
+
+**1. What happens to total power when the gaps go past 8D?**
+Partly supported. The close layouts produced more power, but the predicted rise beyond 8D failed for the two- and three-harvester rows I could compare. For two, power fell from 0.03171 at 3.5D to 0.02169 at 8D and 0.02046 at 12D despite small local increases. For three evenly spaced harvesters, power fell from 0.02161 at 8D to 0.02058 at 12D, with unsteady gaps between. Four and five had no steady even results beyond 8D, so I could not test the rise there.
+
+**2. For each number of harvesters, will even or uneven gaps win?**
+
+Irregular spacing won for three harvesters. Two have only one gap. For three, 2.5D/1.5D gave 0.03827 versus 0.03232 for the best even row and 0.02959 for the equal-length even row. The leads were 15.55% and 22.68% of the best normal total, above 12.68%. The irregular row stayed ahead in both checks.
+
+For four harvesters, the best irregular row found led the best even row by 12.28%, below the 13.89% error size. Its 27.35% lead over the equal-length even row exceeded that error. For five, both leads (16.22% and 23.74%, respectively) exceeded 12.68%. Rule 6 blocked all four verdicts, including the comparison below the error threshold.
+
+These layouts remained unsteady. Gaps are in D from front to back. “Both” means the comparisons against the best even row and the equal-length even row.
+
+| Harvesters | Comparisons blocked | Gaps | Reason |
+|---|---|---|---|
+| 4 | Both | 1.5/1.5/11.5, 4.5/2.5/2.5, 4.5/3.75/5.5 | Rising power |
+| 4 | Best even only | 4.5/4.5/4.5 | Rising power |
+| 5 | Both | 2/2/11/11, 2/8/11/8, 11/8/11/8 | Rising power |
+| 5 | Both | 2/11/11/8 | Possible overall winner |
+| 5 | Both | 5/11/8/8 | Possible overall winner and rising power |
+| 5 | Best even only | 9/9/9/9 | Possible even winner and rising power |
+| 5 | Best even only | 9.5/9.5/9.5/9.5 | Possible even winner |
+| 5 | Best even only | 10/10/10/10 | Possible overall and even winner, with rising power |
+
+**3. Will the best pattern stay the same as the row grows?**
+
+Partly supported for the first two gaps. The best steady irregular rows found all began with a longer gap followed by a 1.5D gap.
+
+| Harvesters | Gaps from front to back (D) |
+|---|---|
+| 3 | 2.5, 1.5 |
+| 4 | 2.75, 1.5, 1.5 |
+| 5 | 2.75, 1.5, 1.5, 2.25 |
+
+The pattern did not extend through the whole row. The last gap for five harvesters widened to 2.25D. I did not test gaps below 1.5D, so a smaller gap could work better. For four and five harvesters these are only the best layouts found. Neither row size had a verdict against even spacing.
+
+The best even gap found fell from 3.5D for two harvesters to 2.75D for three and 2.5D for four, then rose to 2.75D for five. The trend reversed direction. These four points do not establish a general curve.
+
+![Best steady even gaps for two through five harvesters, in order, are 3.5D, 2.75D, 2.5D and 2.75D.](figures/even-spacing.svg)
+
+**4. Which position in the row will make the most power?**
+
+I predicted the last harvester would lead. The front led in each highest-total steady layout, producing 0.01759 versus 0.001284 at the rear in the five-harvester case.
+
+On Dec 28, Codex counted steady layouts after rerun substitutions. For two through five harvesters, the front led in 43/43, 280/293, 278/291 and 101/102 respectively. The rear led in 0, 12, 6 and 0. My prediction failed for most tested layouts.
+
+**5. Which will change the results most, time step, grid or tank?**
+
+My grid prediction depended on layout. Grid refinement changed power most for the leading two- and three-harvester layouts. Halving the time step mattered most for the best four- and five-harvester layouts found.
+
+For three harvesters at 2.5D/1.5D, absolute changes were 0.002237 for grid, 0.002074 for half step and 0.000210 for tank height (56D to 112D). At 3D/1.5D, the half step mattered most.

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="402" viewBox="0 0 760 402" role="img" aria-labelledby="title desc">
+<title id="title">Best even spacing found by row size</title>
+<desc id="desc">The best steady even gaps found at 56D for rows of 2, 3, 4 and 5 harvesters were 3.5D, 2.75D, 2.5D and 2.75D.</desc>
+<rect width="760" height="402" rx="14" fill="#f5f8fa"/>
+<g font-family="Helvetica,Arial,sans-serif" fill="#14334a">
+<text x="32" y="40" font-size="23" font-weight="bold">Best even spacing found by row size</text>
+<text x="32" y="67" font-size="16">Highest steady total power among tested even layouts at 56D and U* = 4.752</text>
+<text transform="translate(43 210) rotate(-90)" text-anchor="middle" font-size="17">Gap (diameters)</text>
+<path d="M95 316.0H715" stroke="#c7d7e0"/><text x="82" y="321.0" text-anchor="end" font-size="15">2.0</text>
+<path d="M95 260.0H715" stroke="#c7d7e0"/><text x="82" y="265.0" text-anchor="end" font-size="15">2.5</text>
+<path d="M95 204.0H715" stroke="#c7d7e0"/><text x="82" y="209.0" text-anchor="end" font-size="15">3.0</text>
+<path d="M95 148.0H715" stroke="#c7d7e0"/><text x="82" y="153.0" text-anchor="end" font-size="15">3.5</text>
+<path d="M95 92.0H715" stroke="#c7d7e0"/><text x="82" y="97.0" text-anchor="end" font-size="15">4.0</text>
+<polyline points="159,148 324,232 489,260 654,232" fill="none" stroke="#0a746e" stroke-width="3"/>
+<circle cx="159" cy="148.0" fill="#006b65" stroke="white" stroke-width="2" r="7"/><text x="159" y="132.0" font-size="18" font-weight="bold" text-anchor="middle">3.5D</text><text x="159" y="342" text-anchor="middle" font-size="16">2</text>
+<circle cx="324" cy="232.0" fill="#006b65" stroke="white" stroke-width="2" r="7"/><text x="324" y="216.0" font-size="18" font-weight="bold" text-anchor="middle">2.75D</text><text x="324" y="342" text-anchor="middle" font-size="16">3</text>
+<circle cx="489" cy="260.0" fill="#006b65" stroke="white" stroke-width="2" r="7"/><text x="489" y="244.0" font-size="18" font-weight="bold" text-anchor="middle">2.5D</text><text x="489" y="342" text-anchor="middle" font-size="16">4</text>
+<circle cx="654" cy="232.0" fill="#006b65" stroke="white" stroke-width="2" r="7"/><text x="654" y="216.0" font-size="18" font-weight="bold" text-anchor="middle">2.75D</text><text x="654" y="342" text-anchor="middle" font-size="16">5</text>
+<text x="405" y="378" font-size="17" text-anchor="middle">Number of harvesters</text></g></svg>
