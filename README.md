@@ -63,7 +63,7 @@ The settings are at the top of `coupled_harvester.jl`. It stops if a run folder 
 
 ## Status
 
-One harvester is working and checked. Rows of two or more harvesters are in progress.
+The simulations of rows of 2 to 5 harvesters, with even and uneven gaps, are finished for now. Longer rows and other Reynolds numbers are planned next.
 
 ## AI use
 
