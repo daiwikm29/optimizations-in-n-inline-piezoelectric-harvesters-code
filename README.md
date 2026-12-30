@@ -46,7 +46,7 @@ The result is the average electrical power once the motion has settled. The simu
 | `project_notebook.md` | Research notebook: decisions and results, by date |
 | `ai_log.md` | Record of AI use |
 
-Results are saved in `runs/`, which is not tracked by git.
+The main results are saved in `final_runs/`, and earlier runs are in `runs/`. Neither folder is tracked by git.
 
 ## Running it
 
