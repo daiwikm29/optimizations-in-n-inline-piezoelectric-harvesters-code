@@ -2,6 +2,8 @@
 
 Simulation code for a research project by Daiwik Malhotra. The project looks for patterns in the best spacing of *n* piezoelectric energy harvesters placed one behind another in flowing water, with both regular (equal) and irregular (unequal) gaps.
 
+![Best steady even gaps for two through five harvesters, in order, are 3.5D, 2.75D, 2.5D and 2.75D.](figures/even-spacing.svg)
+
 ## The idea
 
 When a piezoelectric harvester stands in flowing water, the flow makes it sway from side to side. That motion puts mechanical stress on a piezoelectric material, which turns some of it into electrical energy.
