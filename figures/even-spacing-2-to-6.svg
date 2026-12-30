@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="446" viewBox="0 0 760 446" role="img" aria-labelledby="title desc">
+<!-- AI-written (Claude Code, 2026-12-30); reviewed by D.M. on YYYY-MM-DD. The Dec 28 figure even-spacing.svg with six harvesters added. -->
+<title id="title">Best even spacing found by row size</title>
+<desc id="desc">The best steady even gaps found at 56D for rows of 2, 3, 4, 5 and 6 harvesters were 3.5D, 2.75D, 2.5D, 2.75D and 2.5D. The point for 6 is hollow because only 4 of its 22 rows became steady and gaps were tested only in 0.5D steps.</desc>
+<rect width="760" height="446" rx="14" fill="#f5f8fa"/>
+<g font-family="Helvetica,Arial,sans-serif" fill="#14334a">
+<text x="32" y="40" font-size="23" font-weight="bold">Best even spacing found by row size</text>
+<text x="32" y="67" font-size="16">Highest steady total power among tested even layouts at 56D and U* = 4.752</text>
+<text transform="translate(43 210) rotate(-90)" text-anchor="middle" font-size="17">Gap (diameters)</text>
+<path d="M95 316.0H715" stroke="#c7d7e0"/><text x="82" y="321.0" text-anchor="end" font-size="15">2.0</text>
+<path d="M95 260.0H715" stroke="#c7d7e0"/><text x="82" y="265.0" text-anchor="end" font-size="15">2.5</text>
+<path d="M95 204.0H715" stroke="#c7d7e0"/><text x="82" y="209.0" text-anchor="end" font-size="15">3.0</text>
+<path d="M95 148.0H715" stroke="#c7d7e0"/><text x="82" y="153.0" text-anchor="end" font-size="15">3.5</text>
+<path d="M95 92.0H715" stroke="#c7d7e0"/><text x="82" y="97.0" text-anchor="end" font-size="15">4.0</text>
+<polyline points="140,148 272,232 404,260 536,232" fill="none" stroke="#0a746e" stroke-width="3"/>
+<polyline points="536,232 668,260" fill="none" stroke="#0a746e" stroke-width="3" stroke-dasharray="7 6"/>
+<circle cx="140" cy="148.0" fill="#006b65" stroke="white" stroke-width="2" r="7"/><text x="140" y="132.0" font-size="18" font-weight="bold" text-anchor="middle">3.5D</text><text x="140" y="342" text-anchor="middle" font-size="16">2</text>
+<circle cx="272" cy="232.0" fill="#006b65" stroke="white" stroke-width="2" r="7"/><text x="296" y="216.0" font-size="18" font-weight="bold" text-anchor="middle">2.75D</text><text x="272" y="342" text-anchor="middle" font-size="16">3</text>
+<circle cx="404" cy="260.0" fill="#006b65" stroke="white" stroke-width="2" r="7"/><text x="404" y="244.0" font-size="18" font-weight="bold" text-anchor="middle">2.5D</text><text x="404" y="342" text-anchor="middle" font-size="16">4</text>
+<circle cx="536" cy="232.0" fill="#006b65" stroke="white" stroke-width="2" r="7"/><text x="536" y="216.0" font-size="18" font-weight="bold" text-anchor="middle">2.75D</text><text x="536" y="342" text-anchor="middle" font-size="16">5</text>
+<circle cx="668" cy="260.0" fill="#f5f8fa" stroke="#006b65" stroke-width="3" r="7"/><text x="668" y="244.0" font-size="18" font-weight="bold" text-anchor="middle">2.5D</text><text x="668" y="342" text-anchor="middle" font-size="16">6</text>
+<text x="405" y="378" font-size="17" text-anchor="middle">Number of harvesters</text>
+<text x="32" y="418" font-size="14">Hollow point: only 4 of 22 rows of six became steady, and gaps were tested only in 0.5D steps.</text></g></svg>
