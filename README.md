@@ -28,12 +28,21 @@ The result is the average electrical power once the motion has settled. The simu
 | File | What it does |
 | --- | --- |
 | `sim/harvester.jl` | Harvester equations, unit conversions and average power |
+| `sim/row.jl` | Runs one row of harvesters in the flow and works out its power |
+| `sim/run_sweep.jl` | Runs many layouts at once and saves the results |
+| `sim/study.jl` | Runs the whole search for the best layout of *n* harvesters |
+| `sim/study_rules.jl` | The rules used to compare layouts |
+| `sim/optimizer.jl` | Searches for the gaps that give the most power |
+| `sim/replay_optimizer.jl` | Replays the optimizer on finished results to see where it ends up |
+| `sim/outlet_check.jl` | Repeats key layouts in a longer tank |
+| `sim/plot_layouts.jl` | Plots finished layouts on top of each other to compare them |
 | `sim/body.jl` | The cylinder that can move in the flow |
 | `sim/circle_example.jl` | Flow past a fixed circle, used to choose the grid and tank size |
 | `sim/one_harvester.jl` | Check: the movable cylinder held still should match the fixed circle |
 | `sim/coupled_harvester.jl` | One harvester coupled to the water, with the piezo off (Run A) or on (Run B) |
 | `sim/test_harvester.jl` | Tests of the harvester with no water |
 | `sim/test_body.jl` | Check of the cylinder's position and speed |
+| `sim/test_run_sweep.jl`, `sim/test_study.jl`, `sim/test_optimizer.jl`, `sim/test_replay_optimizer.jl` | Tests of the sweep, study and optimizer code, using made-up data |
 | `project_notebook.md` | Research notebook: decisions and results, by date |
 | `ai_log.md` | Record of AI use |
 
